@@ -1,10 +1,20 @@
 /* Nameora application entry point. */
-import {initState,initializeHeader,loadTranslations,state,$,toast,t,write,prefix,updateFavoriteUI,applyTranslations} from './core.js';
-import {initWheel} from './wheel.js';
-import {initCatalogue} from './catalogue.js';
-import {initDetail} from './detail.js';
-import {initSeasonal} from './seasonal.js';
+import {initState,initializeHeader,loadTranslations,state,$,toast,t,write,prefix,updateFavoriteUI,applyTranslations,setTradition,setGender,migrateEntrySets} from './core.js?v=20261213-3';
+import {initWheel} from './wheel.js?v=20261213-3';
+import {initCatalogue} from './catalogue.js?v=20261213-3';
+import {initDetail} from './detail.js?v=20261213-3';
+import {initSeasonal} from './seasonal.js?v=20261213-4';
+import {prepareCatalogues,TRADITIONS} from './catalogue-data.js';
 initState(); initializeHeader(); initSeasonal();
+const scopedDetail=document.body.dataset.page==='detail'?
+  location.pathname.match(/\/names\/(french|english|german|italian|spanish|ukrainian)--([a-z0-9-]+)\.html$/):null;
+if(scopedDetail) setTradition(scopedDetail[1]);
+if(TRADITIONS.includes(document.body.dataset.page)) setTradition(document.body.dataset.page);
+if(['girl','boy'].includes(document.body.dataset.page)) setGender(document.body.dataset.page);
+if($('#spin-wheel')) {
+  $('#spin-wheel').disabled=true;
+  document.querySelectorAll('#name-wheel text').forEach(label=>label.remove());
+}
 const namePage=!['about','privacy'].includes(document.body.dataset.page);
 let translationsLoaded=false, initializationFinished=false, namesLoaded=false, namesLoading=false;
 function showTranslationError(error) {
@@ -31,9 +41,16 @@ function showTranslationError(error) {
   });
 }
 function updateNameCounts() {
+  const countElements=document.querySelectorAll('[data-name-count]');
+  const total=document.querySelector('.trust-item strong');
+  const trustItem=total?.closest('.trust-item');
+  const available=Array.isArray(state.catalogues[state.tradition]);
+  countElements.forEach(el=>{el.hidden=!available;});
+  if(trustItem) trustItem.hidden=!available;
+  if(!available) return;
   const counts=state.names.reduce((result,name)=>{result[name.gender]=(result[name.gender]||0)+1;return result;},{});
-  document.querySelectorAll('[data-name-count]').forEach(el=>{el.textContent=t('search.results',{count:counts[el.dataset.nameCount]||0});});
-  const total=document.querySelector('.trust-item strong'); if(total) total.textContent=state.names.length;
+  countElements.forEach(el=>{el.textContent=t('search.results',{count:counts[el.dataset.nameCount]||0});});
+  if(total) total.textContent=counts[state.gender]||0;
 }
 document.addEventListener('nameora:language',()=>{
   translationsLoaded=true;
@@ -62,13 +79,20 @@ async function loadNames() {
   if(namesLoading||namesLoaded) return;
   namesLoading=true;
   try {
-    const response=await fetch(`${prefix}data/names/names.json`); if(!response.ok) throw new Error(`HTTP ${response.status}`);
-    const names=await response.json(); if(!Array.isArray(names)||names.length<300) throw new Error('Invalid name database');
-    state.names=names; updateNameCounts(); applyTranslations(); updateFavoriteUI();
+    const catalogueResponse=await fetch(`${prefix}data/names/catalogues.json`);
+    if(!catalogueResponse.ok) throw new Error(`Catalogue data unavailable: HTTP ${catalogueResponse.status}`);
+    state.catalogues=prepareCatalogues(await catalogueResponse.json());
+    migrateEntrySets();
+    if(scopedDetail) {
+      const membership=state.catalogues[state.tradition].find(name=>name.id===scopedDetail[2]);
+      if(membership) setGender(membership.gender);
+    }
+    state.names=state.catalogues[state.tradition]; updateNameCounts(); applyTranslations(); updateFavoriteUI();
+    if(document.body.dataset.page!=='home') initTraditionControl();
     document.dispatchEvent(new CustomEvent('nameora:data'));
-    if(document.body.dataset.page==='home') initWheel();
     initCatalogue();
     initDetail();
+    if(document.body.dataset.page==='home') initWheel();
     $('#data-load-error')?.remove();
     namesLoaded=true;
     document.documentElement.dataset.ready='true';
@@ -86,6 +110,25 @@ async function loadNames() {
     document.documentElement.dataset.ready='true';
   } finally { namesLoading=false; }
 }
+function initTraditionControl() {
+  const control=document.createElement('div'); control.className='wheel-tradition container';
+  control.innerHTML=`<label for="wheel-tradition"></label><select id="wheel-tradition">${TRADITIONS.map(code=>`<option value="${code}"></option>`).join('')}</select><p></p>`;
+  $('#main').prepend(control);
+  const select=$('#wheel-tradition');
+  function render() { control.querySelector('label').textContent=t('wheel.tradition'); control.querySelector('p').textContent=t('wheel.provisional'); [...select.options].forEach(option=>option.textContent=t(`origin.${option.value}`)); select.value=state.tradition; }
+  select.addEventListener('change',()=>{
+    setTradition(select.value);
+    if(scopedDetail) {
+      const name=state.names.find(item=>item.id===scopedDetail[2]&&item.gender===state.gender);
+      location.href=name?`${prefix}names/${name.tradition}--${name.id}.html`:`${prefix}name-meanings.html`;
+    } else if(TRADITIONS.includes(document.body.dataset.page)) location.href=`${prefix}name-meanings.html`;
+  });
+  document.addEventListener('nameora:language',render);
+  document.addEventListener('nameora:tradition',render);
+  render();
+}
+document.addEventListener('nameora:tradition',()=>{updateNameCounts();updateFavoriteUI();});
+document.addEventListener('nameora:gender',updateNameCounts);
 if(namePage&&translationsLoaded) await loadNames();
 else if(!namePage&&translationsLoaded) { updateFavoriteUI(); document.documentElement.dataset.ready='true'; }
 else document.documentElement.dataset.ready='true';

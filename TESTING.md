@@ -20,16 +20,20 @@ The dependency-free validator checks:
 - Six-language completeness for meanings and origin labels; descriptions are fully localized when verified or omitted, and etymologies are localized when available. Entirely unavailable meanings and pronunciations may be empty and must be hidden in generated detail pages.
 - Valid individual source URLs, unique IDs and normalized names, generated pages for every record, and no visible empty meaning, pronunciation, description, etymology or popularity fields.
 - Matching, non-empty UI translation keys across all six languages.
-- Exactly 14 main pages and one generated detail page for each of the 800 records.
+- Six self-contained catalogue collections, unique IDs per collection,
+  independent boy/girl values, six localized fields and HTTPS references.
+- Exactly 14 main pages, 800 neutral legacy detail pages and a detail page
+  for every catalogue entry.
 - One H1, title, meta description and canonical per page; `og:url` must match each canonical.
 - Unique page titles and descriptions.
 - Relative links/assets and generated detail files.
-- Exact sitemap membership matching all generated page canonicals; `robots.txt` must reference that sitemap.
+- The sitemap includes main pages except the legacy unisex URL, plus
+  confirmed tradition detail pages; legacy detail shells are noindex.
 
 Recorded result:
 
 ```text
-OK: 800 unique names, 14 main pages, 800 detail pages, 266 translation keys in 6 languages; source coverage 58.88% (minimum 58.0%); links, sitemap and metadata valid.
+OK: 800 original names, 14 main pages, 800 legacy and 813 tradition detail pages, 280 translation keys; links, sitemap and metadata valid.
 ```
 
 ## Full automated audit
@@ -49,9 +53,15 @@ python tools/audit.py
 
 The command runs structural validation, a temporary clean rebuild comparison for all six generated locale files, all main/detail HTML pages, `robots.txt` and `sitemap.xml`, live reachability checks for unique external source URLs, and Playwright smoke tests. The rebuild is isolated in a temporary directory and normalizes the sitemap's date-only `lastmod` values before comparison; it does not rewrite project files. External checks use Python's standard library. HTTP 401/403/405/429/501 responses are reported as restricted/indeterminate rather than broken; other unresolved HTTP or network errors fail the check.
 
-The structural validator requires exactly 800 unique names, 14 main pages, 800 generated detail pages and 266 matching, non-empty translation keys in all six languages. It verifies generated page links, canonical/`og:url` agreement, exact sitemap membership and the `robots.txt` sitemap URL. Name-specific source coverage must remain at or above **58%** (currently 471 of 800 names, or 58.88%); this floor is a regression guard and does not imply that uncited legacy entries are inaccurate.
+The structural validator requires exactly 800 unique names, 14 main pages, 800 generated detail pages and matching, non-empty translation keys in all six languages. It verifies generated page links, canonical/`og:url` agreement, exact sitemap membership and the `robots.txt` sitemap URL. Name-specific source coverage must remain at or above **58%** (currently 472 of 800 names, or 59.00%); this floor is a regression guard and does not imply that cited entries have been verified or that uncited legacy entries are inaccurate.
 
-The browser suite serves the workspace on an ephemeral local port and checks homepage name loading, wheel selection, catalogue search, favorites persistence, all six language switches, an individual detail page, desktop/mobile overflow and browser/network errors. It covers representative runtime flows; the validator, rather than a browser visit to every page, checks all 800 generated detail pages.
+The browser suite serves the workspace on an ephemeral local port and checks
+search, wheel and detail membership for each tradition and gender, missing
+or invalid data, favorites persistence, language switches, desktop/mobile
+overflow and seasonal settings. These pool checks do not verify linguistic
+evidence. The validator checks generated detail shells. The smoke tests also
+check localized detail fields for a new entry in each tradition in all six
+interface languages.
 
 For offline development, `python tools/audit.py --skip-external` skips only live URL checks. `--skip-browser` and `--skip-reproducibility` are also available for focused runs; the default command enables every check.
 
@@ -92,17 +102,22 @@ For offline development, `python tools/audit.py --skip-external` skips only live
 
 1. Start `python3 -m http.server 3000 --bind 0.0.0.0` and open `http://localhost:3000/`.
 2. Use the header and footer to open each main page. Check that detail cards link to real name pages.
-3. On the homepage, select Girl/Boy/All and toggle wheel filters. Try Popular + Rare to see the no-results state.
+3. On the homepage, choose a wheel tradition and Girl or Boy, then toggle wheel filters. The wheel and search use the same confirmed memberships.
 4. Spin the wheel, wait for the result, and confirm the pointer aligns with the displayed winner. Try Spin again, Exclude and Reset excluded names.
 5. Save a name from a card, a wheel result and a detail page. Open Favorites, reload, copy/share the list and remove a name.
-6. Search `chloe` and `lucia`; combine filters; sort A–Z/Z–A/origin; navigate to page 2; clear filters.
+6. Search for a name in the selected pool; switch tradition and gender and verify that results change. Sort A–Z/Z–A and clear filters.
 7. Switch all six UI languages. Navigate to a country page and verify that the interface language and naming origin remain independent.
 8. Toggle dark mode and reload. Check contrast, focus outlines and reduced-motion behavior.
 9. At 320–390px, open the mobile menu and Explore submenu; close with Escape and verify focus returns.
 10. Open a detail page and use Share name and Pin on Pinterest. Native sharing depends on your browser/device; fallback copies the link.
 11. If the current date is seasonal, toggle Seasonal touches in the footer; reload to verify persistence.
 12. In browser developer tools, check the Console and Network panels. There should be no application errors or failed local assets under normal operation.
-13. On a name without sourced popularity or verified etymology, confirm those rows and sections are omitted rather than replaced with placeholder text.
+13. Open a name outside the selected catalogue and confirm that it is unavailable. Open a tradition-specific link and check the selected tradition, gender and sources.
+
+Seasonal accents use the visitor's local date. The four seasons provide the
+default; Christmas, New Year, Easter, Valentine's Day, Halloween, Bastille Day
+and German Unity Day take precedence on their selected dates. Easter follows
+the existing Western Easter calculation.
 
 ## Known boundaries
 

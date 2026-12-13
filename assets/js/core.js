@@ -1,8 +1,9 @@
 /* Shared state, persistence and translation helpers. No external dependencies. */
+import {TRADITIONS} from './catalogue-data.js';
 export const $ = (selector, root=document) => root.querySelector(selector);
 export const $$ = (selector, root=document) => [...root.querySelectorAll(selector)];
 export const prefix = document.body?.dataset.prefix || '';
-export const state = { lang:'en', theme:'light', translations:{}, english:{}, names:[], favorites:new Set(), excluded:new Set(), seasonal:true };
+export const state = { lang:'en', theme:'light', translations:{}, english:{}, names:[], catalogues:{}, tradition:'english', gender:'girl', favorites:new Set(), excluded:new Set(), seasonal:true };
 export const LANGUAGES = {en:'English',de:'Deutsch',es:'Español',fr:'Français',it:'Italiano',uk:'Українська'};
 const memory = new Map();
 let translationRequest=0;
@@ -40,7 +41,18 @@ export function t(key,vars={}) {
 export function normalize(value='') { return String(value).normalize('NFD').replace(/\p{Diacritic}/gu,'').toLocaleLowerCase().replace(/ß/g,'ss').replace(/ø/g,'o').replace(/ł/g,'l').replace(/đ/g,'d').replace(/æ/g,'ae').replace(/œ/g,'oe').trim(); }
 export function localized(value,lang=state.lang) { if(typeof value==='string') return value; return value?.[lang] || value?.en || ''; }
 export function originLabels(name) { return name.origin.map(code=>t(`origin.${code}`)).join(' · '); }
-export function nameURL(name) { return `${prefix}names/${name.id}.html`; }
+export function setTradition(value) {
+  if(!TRADITIONS.includes(value)) throw new Error(`Invalid naming tradition: ${value}`);
+  state.tradition=value; write('nameora.wheelTradition',value);
+  if(state.catalogues[value]) state.names=state.catalogues[value];
+  document.dispatchEvent(new CustomEvent('nameora:tradition',{detail:value}));
+}
+export function setGender(value) {
+  if(!['girl','boy'].includes(value)) throw new Error(`Invalid gender: ${value}`);
+  state.gender=value; write('nameora.gender',value);
+  document.dispatchEvent(new CustomEvent('nameora:gender',{detail:value}));
+}
+export function nameURL(name) { return `${prefix}names/${name.tradition}--${name.id}.html`; }
 export function absoluteURL(path) { return new URL(path,location.href).href; }
 export function toast(message) {
   const el=$('#toast'); if(!el) return;
@@ -53,6 +65,8 @@ export function initState() {
   state.favorites=stringSet(read('nameora.favorites',[]));
   state.excluded=stringSet(read('nameora.excluded',[]));
   state.seasonal=read('nameora.seasonal',true)!==false;
+  const tradition=read('nameora.wheelTradition','english'); state.tradition=TRADITIONS.includes(tradition)?tradition:'english';
+  const gender=read('nameora.gender','girl'); state.gender=['girl','boy'].includes(gender)?gender:'girl';
 }
 export async function loadTranslations(lang) {
   if(!LANGUAGES[lang]) lang='en';
@@ -60,7 +74,7 @@ export async function loadTranslations(lang) {
   if(!Object.keys(state.english).length) {
     if(!englishRequest) {
       englishRequest=(async()=>{
-        const response=await fetch(`${prefix}data/translations/en.json`);
+        const response=await fetch(`${prefix}data/translations/en.json?v=20261213-3`);
         if(!response.ok) throw new Error(`English translations unavailable: HTTP ${response.status}`);
         const translations=await response.json();
         if(!validTranslations(translations)) throw new Error('Invalid English translations');
@@ -74,7 +88,7 @@ export async function loadTranslations(lang) {
   let activeLang=lang, translations=state.english, usedFallback=false;
   if(lang!=='en') {
     try {
-      const response=await fetch(`${prefix}data/translations/${lang}.json`);
+      const response=await fetch(`${prefix}data/translations/${lang}.json?v=20261213-3`);
       if(!response.ok) throw new Error(`HTTP ${response.status}`);
       translations=await response.json();
       if(!validTranslations(translations)) throw new Error('Invalid translation data');
@@ -110,10 +124,10 @@ export function applyTranslations(root=document) {
 export function updateMeta() {
   const page=document.body.dataset.page; const id=$('main')?.dataset.nameId;
   if(id) {
-    const name=state.names.find(n=>n.id===id); if(!name) return;
-    document.title=t('meta.detailTitle',{name:name.name});
-    const meaning=localized(name.meaning);
-    $('meta[name="description"]')?.setAttribute('content',meaning?t('meta.detailDescription',{name:name.name,meaning}):t('meta.detailDescriptionNoMeaning',{name:name.name}));
+    const name=state.names.find(n=>n.id===id&&n.gender===state.gender); if(!name) return;
+    const values={name:name.name,tradition:t(`origin.${name.tradition}`)};
+    document.title=t('meta.catalogueDetailTitle',values);
+    $('meta[name="description"]')?.setAttribute('content',t('meta.catalogueDetailDescription',values));
   } else if(page==='home') {
     document.title=t('meta.homeTitle'); $('meta[name="description"]')?.setAttribute('content',t('meta.homeDescription'));
   } else if(state.translations[`page.${page}.title`]) {
@@ -129,11 +143,24 @@ export function updateMeta() {
 export function setTheme(theme) {
   state.theme=theme; document.documentElement.dataset.theme=theme; document.documentElement.style.colorScheme=theme; setText('nameora.theme',theme); $('meta[name="theme-color"]')?.setAttribute('content',theme==='dark'?'#181e1b':'#285746'); applyTranslations();
 }
+export function entryKey(name) { return `${name.tradition}--${name.id}`; }
+export function migrateEntrySets() {
+  for(const [key,property] of [['nameora.favorites','favorites'],['nameora.excluded','excluded']]) {
+    let changed=false;
+    for(const id of [...state[property]]) {
+      if(id.includes('--')) continue;
+      const owner=Object.values(state.catalogues).flat().find(name=>name.id===id&&name.legacyOwner);
+      if(owner) { state[property].delete(id); state[property].add(entryKey(owner)); changed=true; }
+    }
+    if(changed) write(key,[...state[property]]);
+  }
+}
 export function updateFavoriteUI() {
   $$('.favorite-count').forEach(el=>{el.textContent=state.favorites.size; el.hidden=state.favorites.size===0;});
   $$('[data-favorite]').forEach(button=>{
-    const saved=state.favorites.has(button.dataset.favorite); button.classList.toggle('saved',saved); button.setAttribute('aria-pressed',String(saved));
-    const name=state.names.find(n=>n.id===button.dataset.favorite)?.name || button.dataset.favorite;
+    const entry=state.names.find(n=>n.id===button.dataset.favorite);
+    const saved=Boolean(entry&&state.favorites.has(entryKey(entry))); button.classList.toggle('saved',saved); button.setAttribute('aria-pressed',String(saved));
+    const name=entry?.name || button.dataset.favorite;
     const label=t(saved?'favorites.remove':'favorites.add');
     button.setAttribute('aria-label',`${label}: ${name}`); button.title=label;
     const text=$('[data-favorite-label]',button); if(text) text.textContent=label;
@@ -141,10 +168,10 @@ export function updateFavoriteUI() {
   });
 }
 export function toggleFavorite(id) {
-  if(!state.names.some(n=>n.id===id)) return;
-  const saved=state.favorites.has(id); if(saved) state.favorites.delete(id); else state.favorites.add(id);
+  const entry=state.names.find(n=>n.id===id); if(!entry) return;
+  const key=entryKey(entry), saved=state.favorites.has(key); if(saved) state.favorites.delete(key); else state.favorites.add(key);
   write('nameora.favorites',[...state.favorites]); updateFavoriteUI();
-  const name=state.names.find(n=>n.id===id).name; toast(t(saved?'favorites.removed':'favorites.added',{name}));
+  const name=entry.name; toast(t(saved?'favorites.removed':'favorites.added',{name}));
   document.dispatchEvent(new CustomEvent('nameora:favorites',{detail:id}));
 }
 export async function copyText(text) {
@@ -163,7 +190,7 @@ export function pinName(name) {
   const url=new URL('https://www.pinterest.com/pin/create/button/'); const meaning=localized(name.meaning); url.searchParams.set('url',absoluteURL(nameURL(name))); url.searchParams.set('media',absoluteURL(`${prefix}assets/images/pinterest-cover.png`)); url.searchParams.set('description',`${name.name}${meaning?` — ${meaning}`:''} | Nameora`); window.open(url.href,'_blank','noopener,noreferrer');
 }
 export function card(name,preferredOrigin='') {
-  const saved=state.favorites.has(name.id); const gender=t(`gender.${name.gender}`); const originCode=typeof preferredOrigin==='string'&&name.origin.includes(preferredOrigin)?preferredOrigin:name.origin[0]; const origin=t(`origin.${originCode}`);
+  const saved=state.favorites.has(entryKey(name)); const gender=t(`gender.${name.gender}`); const origin=t(`origin.${name.tradition}`);
   const meaning=localized(name.meaning);
   return `<article class="name-card"><div class="name-card-top"><span class="origin-label"><span class="origin-dot ${name.gender}"></span>${escapeHTML(origin)}</span><button type="button" class="favorite-button ${saved?'saved':''}" data-favorite="${name.id}" aria-pressed="${saved}" aria-label="${escapeHTML(t(saved?'favorites.remove':'favorites.add'))}: ${escapeHTML(name.name)}" title="${escapeHTML(t(saved?'favorites.remove':'favorites.add'))}">${icon('heart')}</button></div><h3><a href="${nameURL(name)}">${escapeHTML(name.name)}</a></h3>${meaning?`<p class="meaning">${escapeHTML(meaning)}</p>`:''}<div class="name-card-bottom"><span class="gender-pill">${gender}</span><a class="text-link" href="${nameURL(name)}">${t('detail.view')}${icon('arrow-right')}</a></div></article>`;
 }

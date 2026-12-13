@@ -105,6 +105,7 @@ def check_reproducibility() -> bool:
 def collect_reference_urls() -> list[str]:
     sources = json.loads((ROOT / 'data/names/sources.json').read_text(encoding='utf-8'))
     names = json.loads((ROOT / 'data/names/names.json').read_text(encoding='utf-8'))
+    catalogues = json.loads((ROOT / 'data/names/catalogues.json').read_text(encoding='utf-8'))
     urls = {
         reference.get('url', '')
         for reference in sources.get('references', [])
@@ -113,6 +114,9 @@ def collect_reference_urls() -> list[str]:
     for references in sources.get('nameReferences', {}).values():
         if isinstance(references, list):
             urls.update(references)
+    for entries in catalogues['catalogues'].values():
+        for entry in entries:
+            urls.update(entry['sources'])
     for name in names:
         for snapshot in name.get('popularity', []):
             if isinstance(snapshot, dict):

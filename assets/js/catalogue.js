@@ -1,16 +1,14 @@
 /* Catalogue search, filters, sorting, pagination and favorites. */
-import {state,$,$$,t,icon,escapeHTML,localized,originLabels,nameURL,normalize,card,copyText,toast,updateFavoriteUI} from './core.js';
+import {state,$,$$,t,icon,escapeHTML,localized,nameURL,normalize,card,copyText,toast,updateFavoriteUI,setGender,entryKey} from './core.js?v=20261213-3';
 const PAGE_SIZE=12;
 const COUNTRIES=['german','french','spanish','italian'];
 const MEANINGS=['nature','light','strength','virtue','love','joy','faith','royalty','wisdom','beauty','peace','other'];
-let kind='',page=1,homeTab='popular',initialized=false;
+let kind='',page=1,initialized=false;
 function baseNames() {
-  let names=[...state.names];
+  let names=state.names.filter(n=>n.gender===state.gender);
   if(kind==='girl'||kind==='boy'||kind==='unisex') names=names.filter(n=>n.gender===kind);
-  if(kind==='unique') names=names.filter(n=>n.categories.includes('rare'));
-  if(kind==='popular') names=names.filter(n=>n.categories.includes('popular'));
-  if(COUNTRIES.includes(kind)) names=names.filter(n=>n.origin.includes(kind));
-  if(kind==='favorites') names=names.filter(n=>state.favorites.has(n.id));
+  if(kind==='unique'||kind==='popular') return [];
+  if(kind==='favorites') names=names.filter(n=>state.favorites.has(entryKey(n)));
   return names;
 }
 function values() { return {q:$('#name-search')?.value.trim()||'',gender:$('#gender-filter')?.value||'all',origin:$('#origin-filter')?.value||'all',meaning:$('#meaning-filter')?.value||'all',sort:$('#sort-filter')?.value||'az'}; }
@@ -18,13 +16,11 @@ function filtered() {
   const v=values(); const query=normalize(v.q);
   let names=baseNames().filter(n=>{
     if(v.gender!=='all'&&n.gender!==v.gender) return false;
-    if(v.origin!=='all'&&!n.origin.includes(v.origin)) return false;
-    if(v.meaning!=='all'&&!n.meaningCategories.includes(v.meaning)) return false;
-    if(query) { const haystack=normalize([n.name,localized(n.meaning),originLabels(n),n.meaningCategories.map(k=>t(`meaningCategory.${k}`)).join(' ')].join(' ')); if(!haystack.includes(query)) return false; }
+    if(query) { const haystack=normalize([n.name,n.id,localized(n.meaning)].join(' ')); if(!haystack.includes(query)) return false; }
     return true;
   });
   const collator=new Intl.Collator(state.lang,{sensitivity:'base',numeric:true});
-  names.sort((a,b)=>v.sort==='origin'?collator.compare(t(`origin.${a.origin[0]}`),t(`origin.${b.origin[0]}`))||collator.compare(a.name,b.name):collator.compare(a.name,b.name)*(v.sort==='za'?-1:1));
+  names.sort((a,b)=>collator.compare(a.name,b.name)*(v.sort==='za'?-1:1));
   return names;
 }
 function updateURL() {
@@ -43,6 +39,9 @@ function renderPagination(total) {
   $$('[data-page-number]',nav).forEach(button=>button.addEventListener('click',()=>{if(button.disabled)return; page=Number(button.dataset.pageNumber); render(); $('#catalogue-names').scrollIntoView({behavior:matchMedia('(prefers-reduced-motion: reduce)').matches?'auto':'smooth',block:'start'});}));
 }
 function emptyState() {
+  if(kind==='unique'||kind==='popular') {
+    return `<div class="empty-state"><p>${t('popularity.unavailable')}</p><a class="button button-primary" href="${document.body.dataset.prefix||''}name-meanings.html">${t('browse.all')}${icon('arrow-right')}</a></div>`;
+  }
   const isFavorites=kind==='favorites'&&state.favorites.size===0;
   return `<div class="empty-state">${icon(isFavorites?'heart':'search')}<h2>${t(isFavorites?'favorites.emptyTitle':'search.emptyTitle')}</h2><p>${t(isFavorites?'favorites.empty':'search.empty')}</p><a class="button button-primary" href="${document.body.dataset.prefix||''}name-meanings.html">${t('browse.all')}${icon('arrow-right')}</a></div>`;
 }
@@ -57,16 +56,17 @@ function render() {
 }
 function populateOptions() {
   const origin=$('#origin-filter'), meaning=$('#meaning-filter'); const originValue=origin.value||'all', meaningValue=meaning.value||'all';
-  const codes=[...new Set(state.names.flatMap(n=>n.origin))].sort((a,b)=>t(`origin.${a}`).localeCompare(t(`origin.${b}`),state.lang));
+  const codes=[];
   origin.innerHTML=`<option value="all">${t('search.allOrigins')}</option>`+codes.map(code=>`<option value="${code}">${t(`origin.${code}`)}</option>`).join(''); origin.value=codes.includes(originValue)?originValue:'all';
   meaning.innerHTML=`<option value="all">${t('search.allMeanings')}</option>`+MEANINGS.map(code=>`<option value="${code}">${t(`meaningCategory.${code}`)}</option>`).join(''); meaning.value=MEANINGS.includes(meaningValue)?meaningValue:'all';
 }
 function parseURL() {
-  const params=new URLSearchParams(location.search); $('#name-search').value=params.get('q')||''; const origin=params.get('origin'); if(origin&&[...$('#origin-filter').options].some(o=>o.value===origin)) $('#origin-filter').value=origin; const meaning=params.get('meaning'); if(meaning&&MEANINGS.includes(meaning)) $('#meaning-filter').value=meaning; const sort=params.get('sort'); if(['az','za','origin'].includes(sort)) $('#sort-filter').value=sort; page=Math.max(1,Number(params.get('page'))||1);
-  if(['girl','boy','unisex'].includes(kind)) { $('#gender-filter').value=kind; $('#gender-filter').disabled=true; }
-  else {const gender=params.get('gender'); if(['girl','boy','unisex'].includes(gender)) $('#gender-filter').value=gender;}
+  const params=new URLSearchParams(location.search); $('#name-search').value=params.get('q')||''; const sort=params.get('sort'); if(['az','za'].includes(sort)) $('#sort-filter').value=sort; page=Math.max(1,Number(params.get('page'))||1);
+  const gender=params.get('gender'); if(!['girl','boy','unisex'].includes(kind)&&['girl','boy'].includes(gender)) setGender(gender);
+  $('#gender-filter').value=state.gender;
+  if(['girl','boy','unisex'].includes(kind)) $('#gender-filter').disabled=true;
 }
-function favoriteList() { return state.names.filter(n=>state.favorites.has(n.id)).map(n=>`${n.name} — ${localized(n.meaning)}\n${new URL(nameURL(n),location.href).href}`).join('\n\n'); }
+function favoriteList() { return state.names.filter(n=>n.gender===state.gender&&state.favorites.has(entryKey(n))).map(n=>`${n.name} — ${localized(n.meaning)}\n${new URL(nameURL(n),location.href).href}`).join('\n\n'); }
 async function copyFavorites() {
   const list=favoriteList(); if(!list) {toast(t('favorites.emptyList'));return;}
   const text=`Nameora — ${t('page.favorites.title')}\n\n${list}`; if(await copyText(text)) toast(t('favorites.copySuccess')); else window.prompt(t('share.copyFallback'),text);
@@ -79,25 +79,30 @@ async function shareFavorites() {
 }
 export function renderHomeCards() {
   const target=$('#home-names'); if(!target) return;
-  const curated={popular:['amelia','luca','nora','leo'],classic:['clara','charlotte','william','alice'],rare:['elio','linnea','sigrid','maelle']};
-  let names=curated[homeTab].map(id=>state.names.find(n=>n.id===id)).filter(Boolean);
-  if(names.length<4) names=state.names.filter(n=>n.categories.includes(homeTab)).slice(0,4);
-  target.innerHTML=names.map(n=>card(n)).join(''); updateFavoriteUI();
+  const names=state.names.filter(n=>n.gender===state.gender).slice(0,4);
+  target.innerHTML=names.length?names.map(n=>card(n)).join(''):emptyState(); updateFavoriteUI();
   $$('[data-count]').forEach(el=>{const n=Number(el.dataset.count); const count=n===1?state.names.filter(x=>x.gender==='girl').length:n===2?state.names.filter(x=>x.gender==='boy').length:n===3?state.names.filter(x=>x.gender==='unisex').length:state.names.filter(x=>x.categories.includes('rare')).length; el.textContent=n===4?t('count.rare'):t('count.names',{count});});
 }
 export function initCatalogue() {
   if(initialized) return; initialized=true; kind=document.body.dataset.page;
   if(kind==='home') {
-    renderHomeCards(); $$('[data-home-tab]').forEach(button=>button.addEventListener('click',()=>{homeTab=button.dataset.homeTab; $$('[data-home-tab]').forEach(b=>{b.classList.toggle('active',b===button);b.setAttribute('aria-pressed',String(b===button));}); renderHomeCards();}));
-    document.addEventListener('nameora:language',renderHomeCards); return;
+    renderHomeCards();
+    for(const event of ['nameora:language','nameora:tradition','nameora:gender']) document.addEventListener(event,renderHomeCards); return;
   }
   if(!$('#catalogue-names')) return;
+  $('#origin-filter').closest('.field').hidden=true;
+  $('#meaning-filter').closest('.field').hidden=true;
+  $('#gender-filter option[value="all"]').hidden=true;
+  $('#gender-filter option[value="unisex"]').hidden=true;
+  $('#sort-filter option[value="origin"]').hidden=true;
   populateOptions(); parseURL(); render();
   $('#search-form').addEventListener('submit',e=>e.preventDefault());
   $('#name-search').addEventListener('input',()=>{page=1;render();});
-  ['gender-filter','origin-filter','meaning-filter','sort-filter'].forEach(id=>$('#'+id).addEventListener('change',()=>{page=1;render();}));
-  $('#clear-filters').addEventListener('click',()=>{$('#name-search').value='';$('#origin-filter').value='all';$('#meaning-filter').value='all';$('#sort-filter').value='az';if(!['girl','boy','unisex'].includes(kind))$('#gender-filter').value='all';page=1;render();});
+  $('#gender-filter').addEventListener('change',()=>setGender($('#gender-filter').value));
+  ['origin-filter','meaning-filter','sort-filter'].forEach(id=>$('#'+id).addEventListener('change',()=>{page=1;render();}));
+  $('#clear-filters').addEventListener('click',()=>{$('#name-search').value='';$('#origin-filter').value='all';$('#meaning-filter').value='all';$('#sort-filter').value='az';$('#gender-filter').value=state.gender;page=1;render();});
   $('#copy-favorites')?.addEventListener('click',copyFavorites); $('#share-favorites')?.addEventListener('click',shareFavorites);
   document.addEventListener('nameora:language',()=>{populateOptions();render();});
   document.addEventListener('nameora:favorites',()=>{if(kind==='favorites')render();});
+  for(const event of ['nameora:tradition','nameora:gender']) document.addEventListener(event,()=>{$('#gender-filter').value=state.gender;page=1;render();});
 }

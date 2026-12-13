@@ -8,7 +8,7 @@ import json,re,unicodedata,sys
 ROOT=Path(__file__).resolve().parent.parent
 LANGS=['en','de','es','fr','it','uk']
 EXPECTED_NAMES=800
-EXPECTED_MAIN_PAGES=14
+EXPECTED_MAIN_PAGES=16
 MIN_SOURCE_COVERAGE=58.0
 class PageParser(HTMLParser):
     def __init__(self): super().__init__(); self.links=[]; self.assets=[]; self.keys=[]; self.titles=[]; self.h1=0; self.descriptions=[]; self.canonicals=[]; self.og=[]; self.og_urls=[]; self.in_title=False
@@ -48,6 +48,40 @@ def main():
             errors.append(f'Empty or non-text translation value: {l}')
     sources=json.loads((ROOT/'data/names/sources.json').read_text(encoding='utf-8'))
     name_ids=set(ids)
+    memberships=json.loads((ROOT/'data/names/catalogues.json').read_text(encoding='utf-8'))
+    traditions={'french','english','german','italian','spanish','ukrainian'}
+    catalogues=memberships.get('catalogues')
+    if memberships.get('version')!=1 or not isinstance(catalogues,dict) or set(catalogues)!=traditions:
+        errors.append('Invalid catalogue structure')
+    else:
+        legacy_owners=set()
+        for tradition,entries in catalogues.items():
+            if not isinstance(entries,list):
+                errors.append(f'Invalid catalogue entries: {tradition}')
+                continue
+            seen=set()
+            for entry in entries:
+                if not isinstance(entry,dict):
+                    errors.append(f'Invalid membership in {tradition}')
+                    continue
+                name_id=entry.get('id')
+                urls=entry.get('sources')
+                if (not isinstance(name_id,str) or not re.fullmatch(r'[a-z0-9-]+',name_id) or name_id in seen
+                    or not isinstance(entry.get('name'),str) or not entry['name'].strip()
+                    or entry.get('gender') not in ('girl','boy')
+                    or not all(isinstance(entry.get(field),dict)
+                               and set(entry[field])==set(LANGS)
+                               and all(isinstance(value,str) and value.strip() for value in entry[field].values())
+                               for field in ('meaning','etymology','description'))
+                    or ('legacyOwner' in entry and entry['legacyOwner'] is not True)
+                    or (entry.get('legacyOwner') is True and name_id in legacy_owners)
+                    or not isinstance(entry.get('categories'),list)
+                    or not all(c in ('popular','rare','classic') for c in entry['categories'])
+                    or not isinstance(urls,list) or not urls
+                    or not all(isinstance(url,str) and urlsplit(url).scheme=='https' and urlsplit(url).netloc for url in urls)):
+                    errors.append(f'Invalid catalogue entry: {tradition}/{name_id}')
+                seen.add(name_id)
+                if entry.get('legacyOwner') is True: legacy_owners.add(name_id)
     sourced_ids=set(sources.get('nameReferences',{}))
     source_coverage=100*len(name_ids&sourced_ids)/len(names) if names else 0
     if source_coverage<MIN_SOURCE_COVERAGE:
@@ -120,7 +154,7 @@ def main():
             if not n.get('popularity') and 'id="detail-popularity-fact" hidden' not in detail_html:
                 errors.append(f'Empty popularity field is visible: {n["id"]}')
     main_pages=list(ROOT.glob('*.html'))
-    detail_pages=list((ROOT/'names').glob('*.html'))
+    detail_pages=[ROOT/'names'/f'{name_id}.html' for name_id in ids if (ROOT/'names'/f'{name_id}.html').exists()]
     expected_detail_pages={f'{name_id}.html' for name_id in ids}
     actual_detail_pages={path.name for path in detail_pages}
     if len(main_pages)!=EXPECTED_MAIN_PAGES:
@@ -130,8 +164,19 @@ def main():
         unexpected=sorted(actual_detail_pages-expected_detail_pages)
         if missing: errors.append(f'Missing generated detail pages: {", ".join(missing[:10])}')
         if unexpected: errors.append(f'Unexpected generated detail pages: {", ".join(unexpected[:10])}')
-    pages=main_pages+detail_pages
-    if len(pages)!=814: errors.append(f'Expected 814 HTML pages, found {len(pages)}')
+    expected_scoped={
+        f'{tradition}--{entry["id"]}.html'
+        for tradition,entries in catalogues.items() for entry in entries
+    }
+    scoped_pages=[ROOT/'names'/filename for filename in expected_scoped if (ROOT/'names'/filename).exists()]
+    missing_scoped=expected_scoped-{path.name for path in scoped_pages}
+    if missing_scoped: errors.append(f'Missing tradition detail pages: {", ".join(sorted(missing_scoped)[:10])}')
+    unexpected_pages={path.name for path in (ROOT/'names').glob('*.html')}-expected_detail_pages-expected_scoped
+    if unexpected_pages: errors.append(f'Unexpected detail pages require review: {", ".join(sorted(unexpected_pages)[:10])}')
+    for path in detail_pages:
+        if '<meta name="robots" content="noindex,follow">' not in path.read_text(encoding='utf-8'):
+            errors.append(f'{path.name}: legacy detail page must not be indexed')
+    pages=main_pages+detail_pages+scoped_pages
     titles=[]; descriptions=[]
     metadata={}
     for path in pages:
@@ -182,9 +227,9 @@ def main():
                 namespace='{http://www.sitemaps.org/schemas/sitemap/0.9}'
                 entries=sitemap_root.findall(f'{namespace}url')
                 locations=[entry.findtext(f'{namespace}loc','') for entry in entries]
-                expected_locations={base_url+path for path in metadata}
-                if len(locations)!=len(pages):
-                    errors.append(f'Sitemap count {len(locations)} != {len(pages)}')
+                expected_locations={base_url+path for path in metadata if path not in {'unisex-names.html'} and not (path.startswith('names/') and path.split('/')[-1] in expected_detail_pages)}
+                if len(locations)!=len(expected_locations):
+                    errors.append(f'Sitemap count {len(locations)} != {len(expected_locations)}')
                 if len(locations)!=len(set(locations)):
                     errors.append('Duplicate sitemap URLs')
                 if set(locations)!=expected_locations:
@@ -196,6 +241,6 @@ def main():
                         break
     if errors:
         print('\n'.join(errors)); return 1
-    print(f'OK: {len(names)} unique names, {len(main_pages)} main pages, {len(detail_pages)} detail pages, {len(keys)} translation keys in {len(LANGS)} languages; source coverage {source_coverage:.2f}% (minimum {MIN_SOURCE_COVERAGE:.1f}%); links, sitemap and metadata valid.')
+    print(f'OK: {len(names)} original names, {len(main_pages)} main pages, {len(detail_pages)} legacy and {len(scoped_pages)} tradition detail pages, {len(keys)} translation keys; links, sitemap and metadata valid.')
     return 0
 if __name__=='__main__': sys.exit(main())
