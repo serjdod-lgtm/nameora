@@ -1,5 +1,5 @@
 /* Individual details are limited to the currently selected catalogue. */
-import {state,$,t,icon,escapeHTML,localized,card,updateFavoriteUI} from './core.js?v=20261213-3';
+import {state,$,t,icon,escapeHTML,localized,card,updateFavoriteUI} from './core.js?v=20261214-1';
 let initialized=false;
 
 function render() {

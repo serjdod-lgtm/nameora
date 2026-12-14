@@ -1,5 +1,5 @@
 /* Catalogue search, filters, sorting, pagination and favorites. */
-import {state,$,$$,t,icon,escapeHTML,localized,nameURL,normalize,card,copyText,toast,updateFavoriteUI,setGender,entryKey} from './core.js?v=20261213-3';
+import {state,$,$$,t,icon,escapeHTML,localized,nameURL,normalize,card,copyText,toast,updateFavoriteUI,setGender,entryKey} from './core.js?v=20261214-1';
 const PAGE_SIZE=12;
 const COUNTRIES=['german','french','spanish','italian'];
 const MEANINGS=['nature','light','strength','virtue','love','joy','faith','royalty','wisdom','beauty','peace','other'];

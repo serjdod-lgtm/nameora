@@ -74,7 +74,7 @@ export async function loadTranslations(lang) {
   if(!Object.keys(state.english).length) {
     if(!englishRequest) {
       englishRequest=(async()=>{
-        const response=await fetch(`${prefix}data/translations/en.json?v=20261213-3`);
+        const response=await fetch(`${prefix}data/translations/en.json?v=20261214-1`);
         if(!response.ok) throw new Error(`English translations unavailable: HTTP ${response.status}`);
         const translations=await response.json();
         if(!validTranslations(translations)) throw new Error('Invalid English translations');
@@ -88,7 +88,7 @@ export async function loadTranslations(lang) {
   let activeLang=lang, translations=state.english, usedFallback=false;
   if(lang!=='en') {
     try {
-      const response=await fetch(`${prefix}data/translations/${lang}.json?v=20261213-3`);
+      const response=await fetch(`${prefix}data/translations/${lang}.json?v=20261214-1`);
       if(!response.ok) throw new Error(`HTTP ${response.status}`);
       translations=await response.json();
       if(!validTranslations(translations)) throw new Error('Invalid translation data');
@@ -141,7 +141,9 @@ export function updateMeta() {
   if(description) { $('meta[property="og:description"]')?.setAttribute('content',description); $('meta[name="twitter:description"]')?.setAttribute('content',description); }
 }
 export function setTheme(theme) {
-  state.theme=theme; document.documentElement.dataset.theme=theme; document.documentElement.style.colorScheme=theme; setText('nameora.theme',theme); $('meta[name="theme-color"]')?.setAttribute('content',theme==='dark'?'#181e1b':'#285746'); applyTranslations();
+  state.theme=theme; document.documentElement.dataset.theme=theme; document.documentElement.style.colorScheme=theme; setText('nameora.theme',theme); $('meta[name="theme-color"]')?.setAttribute('content',theme==='dark'?'#181e1b':'#285746');
+  const label=t(theme==='dark'?'theme.light':'theme.dark');
+  if($('#theme-toggle')) { $('#theme-toggle').setAttribute('aria-label',label); $('#theme-toggle').title=label; }
 }
 export function entryKey(name) { return `${name.tradition}--${name.id}`; }
 export function migrateEntrySets() {
@@ -202,15 +204,24 @@ export function randomInt(max) {
 export function shuffle(items) { const result=[...items]; for(let i=result.length-1;i>0;i--) { const j=randomInt(i+1); [result[i],result[j]]=[result[j],result[i]]; } return result; }
 export function initializeHeader() {
   function toggle(button,panel) { button?.addEventListener('click',()=>{ const open=button.getAttribute('aria-expanded')==='true'; button.setAttribute('aria-expanded',String(!open)); panel.hidden=open; }); }
+  function setMobileMenu(open) {
+    const button=$('#mobile-toggle');
+    $('#primary-nav').classList.toggle('open',open);
+    $('.site-header').classList.toggle('mobile-menu-open',open);
+    button.setAttribute('aria-expanded',String(open));
+    button.dataset.i18nAria=open?'nav.close':'nav.open';
+    button.setAttribute('aria-label',t(button.dataset.i18nAria));
+    $('use',button).setAttribute('href',open?'#i-x':'#i-menu');
+  }
   toggle($('#explore-toggle'),$('#explore-menu')); toggle($('#language-button'),$('#language-menu'));
-  $('#mobile-toggle')?.addEventListener('click',()=>{ const open=$('#mobile-toggle').getAttribute('aria-expanded')==='true'; $('#mobile-toggle').setAttribute('aria-expanded',String(!open)); $('#primary-nav').classList.toggle('open',!open); $('#mobile-toggle').setAttribute('aria-label',t(open?'nav.open':'nav.close')); });
+  $('#mobile-toggle')?.addEventListener('click',()=>setMobileMenu($('#mobile-toggle').getAttribute('aria-expanded')!=='true'));
   document.addEventListener('click',e=>{
     if(!e.target.closest('.language-control')) { $('#language-menu').hidden=true; $('#language-button').setAttribute('aria-expanded','false'); }
     if(!e.target.closest('.nav-dropdown')) { $('#explore-menu').hidden=true; $('#explore-toggle').setAttribute('aria-expanded','false'); }
-    if(e.target.closest('.primary-nav a')) { $('#primary-nav').classList.remove('open'); $('#mobile-toggle').setAttribute('aria-expanded','false'); }
+    if(e.target.closest('.primary-nav a') || ($('#primary-nav').classList.contains('open')&&!e.target.closest('#primary-nav, .header-actions'))) setMobileMenu(false);
   });
   document.addEventListener('keydown',e=>{
-    if(e.key==='Escape') { const languageOpen=!$('#language-menu').hidden, exploreOpen=!$('#explore-menu').hidden, mobileOpen=$('#primary-nav').classList.contains('open'); $('#language-menu').hidden=true; $('#language-button').setAttribute('aria-expanded','false'); $('#explore-menu').hidden=true; $('#explore-toggle').setAttribute('aria-expanded','false'); $('#primary-nav').classList.remove('open'); $('#mobile-toggle').setAttribute('aria-expanded','false'); if(languageOpen) $('#language-button').focus(); else if(exploreOpen) $('#explore-toggle').focus(); else if(mobileOpen) $('#mobile-toggle').focus(); }
+    if(e.key==='Escape') { const languageOpen=!$('#language-menu').hidden, exploreOpen=!$('#explore-menu').hidden, mobileOpen=$('#primary-nav').classList.contains('open'); $('#language-menu').hidden=true; $('#language-button').setAttribute('aria-expanded','false'); $('#explore-menu').hidden=true; $('#explore-toggle').setAttribute('aria-expanded','false'); setMobileMenu(false); if(languageOpen) $('#language-button').focus(); else if(exploreOpen) $('#explore-toggle').focus(); else if(mobileOpen) $('#mobile-toggle').focus(); }
     if((e.key==='ArrowDown'||e.key==='ArrowUp') && e.target.closest('.language-control')) { e.preventDefault(); $('#language-menu').hidden=false; $('#language-button').setAttribute('aria-expanded','true'); const buttons=$$('[data-language]'); const index=buttons.indexOf(document.activeElement); const next=index<0?(e.key==='ArrowDown'?0:buttons.length-1):(index+(e.key==='ArrowDown'?1:-1)+buttons.length)%buttons.length; buttons[next].focus(); }
   });
   $$('[data-language]').forEach(button=>button.addEventListener('click',async()=>{

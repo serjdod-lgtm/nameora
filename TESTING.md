@@ -63,6 +63,9 @@ evidence. The validator checks generated detail shells. The smoke tests also
 check localized detail fields for a new entry in each tradition in all six
 interface languages.
 
+The homepage smoke checks also cover the 1280×800 wheel layout, mobile menu
+backdrop and toggle, hidden popularity section, and wheel text after theme changes.
+
 For offline development, `python tools/audit.py --skip-external` skips only live URL checks. `--skip-browser` and `--skip-reproducibility` are also available for focused runs; the default command enables every check.
 
 ## Stages completed

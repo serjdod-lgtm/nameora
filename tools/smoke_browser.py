@@ -134,7 +134,7 @@ def main() -> int:
                 page.set_viewport_size({'width': width, 'height': 900})
                 assert_font_sizes(page, (
                     'body', '.hero-description', '#wheel-status',
-                    '.section-subtitle', '.name-card .meaning', '.popularity-availability p',
+                    '.section-subtitle', '.name-card .meaning',
                     '.origins-copy p:not(.eyebrow)', '.how-step p', '.cta-panel p',
                 ))
             catalogues = json.loads(
@@ -146,6 +146,29 @@ def main() -> int:
             if page.locator('#home-names .name-card').count() < 1:
                 raise AssertionError('Homepage featured-name cards did not load')
             traditions = ('german', 'french', 'spanish', 'italian', 'english', 'ukrainian')
+            for tradition in traditions:
+                for selector in ('#explore-menu', '.footer-column'):
+                    if page.locator(f'{selector} a[href="{tradition}-names.html"]').count() != 1:
+                        raise AssertionError(f'{tradition} is missing from {selector}')
+            page.set_viewport_size({'width': 1280, 'height': 800})
+            for selector in ('#spin-wheel', '#wheel-status'):
+                if page.locator(selector).evaluate('(el) => el.getBoundingClientRect().bottom') > 800:
+                    raise AssertionError(f'{selector} does not fit above the fold at 1280x800')
+            page.set_viewport_size({'width': 390, 'height': 844})
+            page.locator('#mobile-toggle').click()
+            if (page.locator('#mobile-toggle').get_attribute('aria-expanded') != 'true'
+                    or page.locator('#mobile-toggle use').get_attribute('href') != '#i-x'):
+                raise AssertionError('Mobile menu toggle did not switch to its open state')
+            backdrop = page.evaluate(
+                "() => ({color: getComputedStyle(document.querySelector('.site-header'), '::before').backgroundColor,"
+                "target: document.elementFromPoint(10, innerHeight - 10).className})"
+            )
+            if backdrop['color'] in ('transparent', 'rgba(0, 0, 0, 0)') or 'site-header' not in backdrop['target']:
+                raise AssertionError('Mobile menu backdrop is missing or does not cover the page')
+            page.mouse.click(10, 800)
+            if (page.locator('#mobile-toggle').get_attribute('aria-expanded') != 'false'
+                    or page.locator('#mobile-toggle use').get_attribute('href') != '#i-menu'):
+                raise AssertionError('Clicking the backdrop did not close the mobile menu')
             if page.locator('.country-grid .country-card').count() != len(traditions):
                 raise AssertionError('Homepage does not show all six tradition cards')
             for tradition in traditions:
@@ -162,6 +185,10 @@ def main() -> int:
                 page.goto(f'{base_url}/index.html', wait_until='domcontentloaded')
                 wait_for_ready(page)
             page.locator('#wheel-tradition').select_option('english')
+            page.locator('[data-gender="boy"]').click()
+            if page.locator('.trust-item strong').first.inner_text().strip() != str(sum(entry['gender']=='boy' for entry in catalogues['english'])):
+                raise AssertionError('Trust count did not follow the selected gender')
+            page.locator('[data-gender="girl"]').click()
             for width in (1440, 1024, 768, 390, 360, 320):
                 page.set_viewport_size({'width': width, 'height': 900})
                 assert_no_horizontal_overflow(page, 'homepage')
@@ -170,7 +197,7 @@ def main() -> int:
             if page.locator('#wheel-area [data-i18n="wheel.provisional"]').count():
                 raise AssertionError('Homepage wheel still shows the provisional description')
             categories = page.locator('.popularity-categories button')
-            if categories.count() != 3 or not all(categories.nth(i).is_disabled() for i in range(3)):
+            if page.locator('#popularity-availability').is_visible() or categories.count() != 3 or not all(categories.nth(i).is_disabled() for i in range(3)):
                 raise AssertionError('Unsupported popularity categories should be unavailable')
             for legacy_page in ('popular-names.html', 'unique-names.html'):
                 page.goto(f'{base_url}/{legacy_page}', wait_until='domcontentloaded')
@@ -188,14 +215,34 @@ def main() -> int:
                     "(language) => document.querySelector('#language-code').textContent === language",
                     arg=language.upper(),
                 )
-                for key in ('popularity.heading', 'popularity.unavailable', 'popularity.popular', 'popularity.moderate', 'popularity.rare'):
-                    if page.locator(f'[data-i18n="{key}"]').inner_text() != translations[language][key]:
+                for key in ('browse.title', 'country.english', 'country.ukrainian', 'how.threeTitle', 'cta.description', 'footer.tagline', 'trust.names', 'popularity.heading', 'popularity.unavailable', 'popularity.popular', 'popularity.moderate', 'popularity.rare'):
+                    if page.locator(f'[data-i18n="{key}"]').text_content() != translations[language][key]:
                         raise AssertionError(f'{language} {key} was not translated')
                 if language == 'uk' and page.locator('[data-i18n="hero.proofStrong"]').inner_text() != 'Зібрано з турботою.':
                     raise AssertionError('Ukrainian homepage wording was not corrected')
             page.locator('#language-button').click()
             page.locator('#language-menu [data-language="en"]').click()
             page.wait_for_function("document.querySelector('#language-code').textContent === 'EN'")
+            page.set_viewport_size({'width': 1280, 'height': 800})
+            wheel_text = page.locator('#spin-wheel span, #wheel-status').all_text_contents()
+            page.locator('#theme-toggle').click()
+            if page.locator('#spin-wheel span, #wheel-status').all_text_contents() != wheel_text:
+                raise AssertionError('Changing theme reset the ready wheel text')
+            page.emulate_media(reduced_motion='no-preference')
+            page.locator('#spin-wheel').click()
+            wheel_text = page.locator('#spin-wheel span, #wheel-status').all_text_contents()
+            page.locator('#theme-toggle').click()
+            if page.locator('#spin-wheel span, #wheel-status').all_text_contents() != wheel_text:
+                raise AssertionError('Changing theme reset the spinning wheel text')
+            page.locator('#wheel-result').wait_for(state='visible', timeout=10000)
+            wheel_text = page.locator('#spin-wheel span, #wheel-status').all_text_contents()
+            page.locator('#theme-toggle').click()
+            if page.locator('#spin-wheel span, #wheel-status').all_text_contents() != wheel_text:
+                raise AssertionError('Changing theme reset the wheel result text')
+            page.locator('#theme-toggle').click()
+            page.emulate_media(reduced_motion='reduce')
+            page.reload(wait_until='domcontentloaded')
+            wait_for_ready(page)
             print('PASS: homepage fits desktop, tablet and mobile; unavailable popularity categories fail closed.')
 
             page.set_viewport_size({'width': 1440, 'height': 1000})

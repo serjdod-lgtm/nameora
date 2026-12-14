@@ -1,5 +1,5 @@
 /* The wheel samples uniformly from the filtered database, then animates to that exact segment. */
-import {state,$,$$,t,icon,escapeHTML,localized,originLabels,nameURL,shuffle,randomInt,write,setTradition,setGender,toast,updateFavoriteUI,entryKey} from './core.js?v=20261213-3';
+import {state,$,$$,t,icon,escapeHTML,localized,originLabels,nameURL,shuffle,randomInt,write,setTradition,setGender,toast,updateFavoriteUI,entryKey} from './core.js?v=20261214-1';
 import {TRADITIONS} from './catalogue-data.js';
 const COLORS=['#e9eddf','#f6e4d7','#eee8f3','#e4edf2','#f5edda','#e8eddf','#f6e4d7','#eee8f3','#e4edf2','#f5edda','#e8eddf','#f6e4d7'];
 let segments=[], rotation=0, spinning=false, winner=null, initialized=false, exclusionRefreshPending=false;
