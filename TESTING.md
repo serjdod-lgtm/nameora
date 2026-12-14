@@ -22,18 +22,20 @@ The dependency-free validator checks:
 - Matching, non-empty UI translation keys across all six languages.
 - Six self-contained catalogue collections, unique IDs per collection,
   independent boy/girl values, six localized fields and HTTPS references.
-- Exactly 14 main pages, 800 neutral legacy detail pages and a detail page
-  for every catalogue entry.
+- Exactly 16 main pages in each of six locales, 800 neutral legacy detail
+  pages and a detail page for every catalogue entry in each locale.
 - One H1, title, meta description and canonical per page; `og:url` must match each canonical.
 - Unique page titles and descriptions.
 - Relative links/assets and generated detail files.
-- The sitemap includes main pages except the legacy unisex URL, plus
-  confirmed tradition detail pages; legacy detail shells are noindex.
+- All six localized versions have unique metadata, self-canonical URLs and
+  reciprocal `hreflang` alternates. The sitemap contains only indexable
+  canonical URLs; unsupported popularity pages, unisex pages and legacy
+  detail shells remain available but are noindex.
 
 Recorded result:
 
 ```text
-OK: 800 original names, 14 main pages, 800 legacy and 813 tradition detail pages, 280 translation keys; links, sitemap and metadata valid.
+OK: 800 original names, 16 main pages in six locales, 800 legacy and 813 tradition detail pages in six locales; links, sitemap and metadata valid.
 ```
 
 ## Full automated audit
@@ -53,7 +55,7 @@ python tools/audit.py
 
 The command runs structural validation, a temporary clean rebuild comparison for all six generated locale files, all main/detail HTML pages, `robots.txt` and `sitemap.xml`, live reachability checks for unique external source URLs, and Playwright smoke tests. The rebuild is isolated in a temporary directory and normalizes the sitemap's date-only `lastmod` values before comparison; it does not rewrite project files. External checks use Python's standard library. HTTP 401/403/405/429/501 responses are reported as restricted/indeterminate rather than broken; other unresolved HTTP or network errors fail the check.
 
-The structural validator requires exactly 800 unique names, 14 main pages, 800 generated detail pages and matching, non-empty translation keys in all six languages. It verifies generated page links, canonical/`og:url` agreement, exact sitemap membership and the `robots.txt` sitemap URL. Name-specific source coverage must remain at or above **58%** (currently 472 of 800 names, or 59.00%); this floor is a regression guard and does not imply that cited entries have been verified or that uncited legacy entries are inaccurate.
+The structural validator requires exactly 800 unique names, 16 main pages per locale, 800 generated legacy detail pages and 813 tradition detail pages per locale, plus matching, non-empty translation keys in all six languages. It verifies generated page links, canonical/`og:url` agreement, reciprocal `hreflang`, exact sitemap membership, homepage source names and deduplicated category counts, and the `robots.txt` sitemap URL. Name-specific source coverage must remain at or above **58%** (currently 472 of 800 names, or 59.00%); this floor is a regression guard and does not imply that cited entries have been verified or that uncited legacy entries are inaccurate.
 
 The browser suite serves the workspace on an ephemeral local port and checks
 search, wheel and detail membership for each tradition and gender, missing
@@ -64,7 +66,8 @@ check localized detail fields for a new entry in each tradition in all six
 interface languages.
 
 The homepage smoke checks also cover the 1280×800 wheel layout, mobile menu
-backdrop and toggle, hidden popularity section, and wheel text after theme changes.
+backdrop and toggle, omitted popularity section, all six localized routes,
+category counts, and wheel text after theme changes.
 
 For offline development, `python tools/audit.py --skip-external` skips only live URL checks. `--skip-browser` and `--skip-reproducibility` are also available for focused runs; the default command enables every check.
 
@@ -128,7 +131,7 @@ the existing Western Easter calculation.
 - Safari and Firefox were not tested in this workspace.
 - No external social post was created and no ad/affiliate network was connected.
 - Name data is curated, not a live linguistic or popularity API. Ambiguous meanings are qualified; popularity is dated and sourced.
-- The generator currently uses `https://serjdod-lgtm.github.io/nameora/` as its canonical base. A previous availability check returned 404; the URL was not retested during Phase 5, and hosting/custom-domain work remains deferred.
+- The generator uses `https://nameora.net/` as its canonical base. Confirm that the production host serves this repository and all generated locale paths before release.
 
 ## Screenshots
 

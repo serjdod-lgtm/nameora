@@ -8,9 +8,18 @@ import json
 from pathlib import Path
 import threading
 from typing import TYPE_CHECKING, BinaryIO
+import unicodedata
 
 ROOT = Path(__file__).resolve().parent.parent
 LANGUAGES = ('en', 'de', 'es', 'fr', 'it', 'uk')
+
+
+def normalize_name(value: str) -> str:
+    normalized=''.join(
+        character for character in unicodedata.normalize('NFD',value)
+        if unicodedata.category(character)!='Mn'
+    )
+    return normalized.casefold().replace('ß','ss').replace('ø','o').replace('ł','l').replace('đ','d').replace('æ','ae').replace('œ','oe').strip()
 
 if TYPE_CHECKING:
     from playwright.sync_api import Page
@@ -140,6 +149,14 @@ def main() -> int:
             catalogues = json.loads(
                 (ROOT / 'data/names/catalogues.json').read_text(encoding='utf-8')
             )['catalogues']
+            unique_names={
+                (normalize_name(entry['name']),entry['gender'])
+                for entries in catalogues.values() for entry in entries
+            }
+            expected_category_counts={
+                gender: sum(name_gender==gender for _,name_gender in unique_names)
+                for gender in ('girl','boy')
+            }
             if page.locator('.trust-item strong').first.inner_text().strip() != str(sum(entry['gender']=='girl' for entry in catalogues['english'])):
                 raise AssertionError('Homepage did not report the selected catalogue size')
             page.locator('#home-names .name-card').first.wait_for()
@@ -196,12 +213,15 @@ def main() -> int:
                 raise AssertionError('Unsupported wheel filters are still present')
             if page.locator('#wheel-area [data-i18n="wheel.provisional"]').count():
                 raise AssertionError('Homepage wheel still shows the provisional description')
-            categories = page.locator('.popularity-categories button')
-            if page.locator('#popularity-availability').is_visible() or categories.count() != 3 or not all(categories.nth(i).is_disabled() for i in range(3)):
-                raise AssertionError('Unsupported popularity categories should be unavailable')
+            if page.locator('#popularity-availability').count():
+                raise AssertionError('Unsupported popularity section should not be rendered')
+            if page.locator('a[href*="popular-names.html"], a[href*="unique-names.html"]').count():
+                raise AssertionError('Navigation still links to unsupported popularity pages')
             for legacy_page in ('popular-names.html', 'unique-names.html'):
                 page.goto(f'{base_url}/{legacy_page}', wait_until='domcontentloaded')
                 wait_for_ready(page)
+                if page.locator('meta[name="robots"]').get_attribute('content') != 'noindex,follow':
+                    raise AssertionError(f'{legacy_page} should remain available but not indexed')
                 if page.locator('#catalogue-names .name-card').count():
                     raise AssertionError(f'{legacy_page} presented unsupported popularity classifications')
                 if translations['en']['popularity.unavailable'] not in page.locator('#catalogue-names').inner_text():
@@ -215,7 +235,16 @@ def main() -> int:
                     "(language) => document.querySelector('#language-code').textContent === language",
                     arg=language.upper(),
                 )
-                for key in ('browse.title', 'country.english', 'country.ukrainian', 'how.threeTitle', 'cta.description', 'footer.tagline', 'trust.names', 'popularity.heading', 'popularity.unavailable', 'popularity.popular', 'popularity.moderate', 'popularity.rare'):
+                if page.locator('html').get_attribute('lang') != language:
+                    raise AssertionError(f'{language} route has the wrong html language')
+                if page.locator('#popularity-availability').count():
+                    raise AssertionError(f'{language} homepage rendered unsupported popularity section')
+                for gender,count in expected_category_counts.items():
+                    expected=translations[language]['count.names'].replace('{count}',str(count))
+                    actual=page.locator(f'[data-global-name-count="{count}"]').first.inner_text()
+                    if actual != expected:
+                        raise AssertionError(f'{language} {gender} category count was incorrect')
+                for key in ('browse.title', 'country.english', 'country.ukrainian', 'how.threeTitle', 'cta.description', 'footer.tagline', 'trust.names'):
                     if page.locator(f'[data-i18n="{key}"]').text_content() != translations[language][key]:
                         raise AssertionError(f'{language} {key} was not translated')
                 if language == 'uk' and page.locator('[data-i18n="hero.proofStrong"]').inner_text() != 'Зібрано з турботою.':
@@ -243,7 +272,7 @@ def main() -> int:
             page.emulate_media(reduced_motion='reduce')
             page.reload(wait_until='domcontentloaded')
             wait_for_ready(page)
-            print('PASS: homepage fits desktop, tablet and mobile; unavailable popularity categories fail closed.')
+            print('PASS: homepage fits desktop, tablet and mobile; unsupported popularity section and links are absent.')
 
             page.set_viewport_size({'width': 1440, 'height': 1000})
             page.locator('#home-names [data-favorite="emma"]').click()

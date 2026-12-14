@@ -46,7 +46,7 @@ A complete, responsive, multilingual baby-name discovery website. The site is st
   observances. See [national days](https://um.fi/national-days), the
   [Church of England's St George's Day information](https://www.churchofengland.org/resources/promoting-unity-our-nation/celebrating-st-george-martyr-and-patron-saint-england),
   and the [Ukrainian Greek Catholic Church's calendar decision](https://ugcc.ua/en/data/historical-decision-the-ugcc-in-ukraine-switches-to-a-new-calendar-232/).
-- **SEO:** unique English titles/descriptions, canonical and Open Graph/Twitter metadata, JSON-LD, `sitemap.xml` and `robots.txt`.
+- **SEO:** statically rendered English, German, Spanish, French, Italian and Ukrainian pages; page-specific titles/descriptions, canonical URLs, reciprocal `hreflang`, Open Graph/Twitter metadata, JSON-LD, `sitemap.xml` and `robots.txt`.
 - **Accessibility:** semantic landmarks, one H1 per page, keyboard navigation, visible focus, Escape handling, live feedback, reduced-motion support and contrast-tested light/dark themes.
 - **Assets:** self-hosted fonts and SVG/PNG images; no runtime CDN dependency. Ad positions are reserved but hidden; no fake ads or affiliate links are rendered.
 
@@ -73,7 +73,7 @@ these do not establish the accuracy of the current catalogue entries.
 Expected result:
 
 ```text
-OK: 800 original names, 16 main pages, 800 legacy and 813 tradition detail pages, 288 translation keys; links, sitemap and metadata valid.
+OK: 800 original names, 96 main pages across six locales, 800 noindex legacy pages, 4,878 tradition detail pages, and 4,956 sitemap URLs; links, metadata and hreflang valid.
 ```
 
 This structural check verifies every generated detail page and local link. The browser results in [`TESTING.md`](TESTING.md) are historical snapshots from before the expansion and do not claim that every name was individually browser-tested. Python is only a local-server and maintenance tool; the deployed website has no Python or Node.js runtime requirement.
@@ -82,7 +82,7 @@ For the complete automated audit—including live source-URL checks, reproducibl
 
 ## Deployment status
 
-The generator is configured with `https://serjdod-lgtm.github.io/nameora/` as its canonical base URL. The published site still uses the legacy database; the catalogue migration is local and has not been published. Before publication, confirm the final public URL, set `NAMEORA_SITE_URL` if needed, then rebuild and validate.
+The generator uses `https://nameora.net/` as its canonical base URL. Each build creates locale-specific pages under `/de/`, `/es/`, `/fr/`, `/it/` and `/uk/`; English remains at the root. Set `NAMEORA_SITE_URL` if the production domain changes, then rebuild and validate.
 
 ## Edit and expand the data
 
@@ -176,7 +176,9 @@ Data stays in the visitor’s browser and is not sent to a server. It is scoped 
   full translations of the English explanations.
 - Reliable popularity data is not available for the current catalogues.
   Popular, moderately popular and rare filters remain unavailable until
-  sourced data and a classification methodology are established.
+  sourced data and a classification methodology are established. Homepage
+  and navigation links are gated by `SHOW_POPULARITY_FEATURES` in
+  `tools/build_site.py`.
 - The site does not provide accounts, cross-device sync, analytics, advertising or affiliate monetization. Ad slots remain hidden and inactive.
 - Native sharing depends on browser/device support; otherwise the site copies text/links. Pinterest opens its real share URL; no posting is automated or tested with an account.
 - Automated accessibility scans are not a certification or a substitute for a manual screen-reader audit. Browser testing was performed in Chromium; Safari/Firefox were not tested here.

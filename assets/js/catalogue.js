@@ -81,7 +81,6 @@ export function renderHomeCards() {
   const target=$('#home-names'); if(!target) return;
   const names=state.names.filter(n=>n.gender===state.gender).slice(0,4);
   target.innerHTML=names.length?names.map(n=>card(n)).join(''):emptyState(); updateFavoriteUI();
-  $$('[data-count]').forEach(el=>{const n=Number(el.dataset.count); const count=n===1?state.names.filter(x=>x.gender==='girl').length:n===2?state.names.filter(x=>x.gender==='boy').length:n===3?state.names.filter(x=>x.gender==='unisex').length:state.names.filter(x=>x.categories.includes('rare')).length; el.textContent=n===4?t('count.rare'):t('count.names',{count});});
 }
 export function initCatalogue() {
   if(initialized) return; initialized=true; kind=document.body.dataset.page;

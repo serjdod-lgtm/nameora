@@ -8,6 +8,7 @@ import {prepareCatalogues,TRADITIONS} from './catalogue-data.js';
 initState(); initializeHeader(); initSeasonal();
 const scopedDetail=document.body.dataset.page==='detail'?
   location.pathname.match(/\/names\/(french|english|german|italian|spanish|ukrainian)--([a-z0-9-]+)\.html$/):null;
+const routePrefix=document.body.dataset.routePrefix;
 if(scopedDetail) setTradition(scopedDetail[1]);
 if(TRADITIONS.includes(document.body.dataset.page)) setTradition(document.body.dataset.page);
 if(['girl','boy'].includes(document.body.dataset.page)) setGender(document.body.dataset.page);
@@ -120,8 +121,8 @@ function initTraditionControl() {
     setTradition(select.value);
     if(scopedDetail) {
       const name=state.names.find(item=>item.id===scopedDetail[2]&&item.gender===state.gender);
-      location.href=name?`${prefix}names/${name.tradition}--${name.id}.html`:`${prefix}name-meanings.html`;
-    } else if(TRADITIONS.includes(document.body.dataset.page)) location.href=`${prefix}name-meanings.html`;
+      location.href=name?`${routePrefix}names/${name.tradition}--${name.id}.html`:`${routePrefix}name-meanings.html`;
+    } else if(TRADITIONS.includes(document.body.dataset.page))     location.href=`${routePrefix}name-meanings.html`;
   });
   document.addEventListener('nameora:language',render);
   document.addEventListener('nameora:tradition',render);

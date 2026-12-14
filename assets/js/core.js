@@ -52,7 +52,7 @@ export function setGender(value) {
   state.gender=value; write('nameora.gender',value);
   document.dispatchEvent(new CustomEvent('nameora:gender',{detail:value}));
 }
-export function nameURL(name) { return `${prefix}names/${name.tradition}--${name.id}.html`; }
+export function nameURL(name) { return `${document.body?.dataset.routePrefix ?? prefix}names/${name.tradition}--${name.id}.html`; }
 export function absoluteURL(path) { return new URL(path,location.href).href; }
 export function toast(message) {
   const el=$('#toast'); if(!el) return;
@@ -60,7 +60,7 @@ export function toast(message) {
   toast.timer=setTimeout(()=>el.classList.remove('visible'),3200);
 }
 export function initState() {
-  state.lang=getText('nameora.lang') || 'en'; if(!LANGUAGES[state.lang]) state.lang='en';
+  state.lang=LANGUAGES[document.body?.dataset.locale] ? document.body.dataset.locale : (getText('nameora.lang') || 'en'); if(!LANGUAGES[state.lang]) state.lang='en';
   state.theme=document.documentElement.dataset.theme || 'light';
   state.favorites=stringSet(read('nameora.favorites',[]));
   state.excluded=stringSet(read('nameora.excluded',[]));
@@ -135,7 +135,7 @@ export function updateMeta() {
   }
   $('meta[property="og:title"]')?.setAttribute('content',document.title);
   $('meta[name="twitter:title"]')?.setAttribute('content',document.title);
-  $('meta[property="og:url"]')?.setAttribute('content',location.origin+location.pathname);
+  $('meta[property="og:url"]')?.setAttribute('content',$('link[rel="canonical"]')?.href||location.href);
   const image=new URL(`${prefix}assets/images/og-cover.png`,location.href).href; $('meta[property="og:image"]')?.setAttribute('content',image); $('meta[name="twitter:image"]')?.setAttribute('content',image);
   const description=$('meta[name="description"]')?.content;
   if(description) { $('meta[property="og:description"]')?.setAttribute('content',description); $('meta[name="twitter:description"]')?.setAttribute('content',description); }
@@ -225,8 +225,18 @@ export function initializeHeader() {
     if((e.key==='ArrowDown'||e.key==='ArrowUp') && e.target.closest('.language-control')) { e.preventDefault(); $('#language-menu').hidden=false; $('#language-button').setAttribute('aria-expanded','true'); const buttons=$$('[data-language]'); const index=buttons.indexOf(document.activeElement); const next=index<0?(e.key==='ArrowDown'?0:buttons.length-1):(index+(e.key==='ArrowDown'?1:-1)+buttons.length)%buttons.length; buttons[next].focus(); }
   });
   $$('[data-language]').forEach(button=>button.addEventListener('click',async()=>{
+    const language=button.dataset.language;
+    if(language===state.lang) {
+      $('#language-menu').hidden=true; $('#language-button').setAttribute('aria-expanded','false');
+      return;
+    }
+    if(button.dataset.languageUrl) {
+      setText('nameora.lang',language);
+      location.href=button.dataset.languageUrl;
+      return;
+    }
     try {
-      const result=await loadTranslations(button.dataset.language);
+      const result=await loadTranslations(language);
       if(result.status==='stale') return;
       $('#language-menu').hidden=true; $('#language-button').setAttribute('aria-expanded','false');
       toast(t(result.fallback?'language.fallback':'language.changed',result.fallback?{}:{language:LANGUAGES[state.lang]}));
@@ -248,6 +258,8 @@ export function initializeHeader() {
     if(e.key==='nameora.theme'||e.key===null) setTheme(['light','dark'].includes(e.newValue)?e.newValue:'light');
     if(e.key==='nameora.lang'||e.key===null) {
       const lang=e.key===null?'en':(LANGUAGES[e.newValue]?e.newValue:'en');
+      const languageButton=$(`[data-language="${lang}"]`);
+      if(languageButton?.dataset.languageUrl&&lang!==state.lang) { location.href=languageButton.dataset.languageUrl; return; }
       loadTranslations(lang).catch(error=>{
         console.error('Nameora translation error:',error);
         document.dispatchEvent(new CustomEvent('nameora:language-error',{detail:error}));

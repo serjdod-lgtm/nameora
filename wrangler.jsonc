@@ -1,0 +1,20 @@
+{
+  "$schema": "./node_modules/wrangler/config-schema.json",
+  "name": "nameora-site",
+  "compatibility_date": "2026-03-26",
+  "workers_dev": true,
+  "routes": [
+    {
+      "pattern": "nameora.net",
+      "custom_domain": true
+    },
+    {
+      "pattern": "*.nameora.net/*",
+      "zone_name": "nameora.net"
+    }
+  ],
+  "assets": {
+    "directory": "./",
+    "html_handling": "none"
+  }
+}

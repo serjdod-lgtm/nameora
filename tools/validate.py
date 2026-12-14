@@ -11,10 +11,11 @@ EXPECTED_NAMES=800
 EXPECTED_MAIN_PAGES=16
 MIN_SOURCE_COVERAGE=58.0
 class PageParser(HTMLParser):
-    def __init__(self): super().__init__(); self.links=[]; self.assets=[]; self.keys=[]; self.titles=[]; self.h1=0; self.descriptions=[]; self.canonicals=[]; self.og=[]; self.og_urls=[]; self.in_title=False
+    def __init__(self): super().__init__(); self.links=[]; self.assets=[]; self.keys=[]; self.titles=[]; self.h1=0; self.descriptions=[]; self.canonicals=[]; self.og=[]; self.og_urls=[]; self.hreflangs=[]; self.robots=[]; self.html_lang=[]; self.in_title=False
     def handle_starttag(self,tag,attrs):
         a=dict(attrs)
         if tag=='h1': self.h1+=1
+        if tag=='html': self.html_lang.append(a.get('lang',''))
         if tag=='title': self.in_title=True
         if tag=='a' and a.get('href'): self.links.append(a['href'])
         if tag in ['script','img','link']:
@@ -25,6 +26,8 @@ class PageParser(HTMLParser):
             if k in ['data-i18n-aria','data-i18n-title','data-i18n-placeholder'] and v: self.keys.append(v)
         if tag=='meta' and a.get('name')=='description': self.descriptions.append(a.get('content',''))
         if tag=='link' and a.get('rel')=='canonical': self.canonicals.append(a.get('href',''))
+        if tag=='link' and a.get('rel')=='alternate': self.hreflangs.append((a.get('hreflang',''),a.get('href','')))
+        if tag=='meta' and a.get('name')=='robots': self.robots.append(a.get('content',''))
         if tag=='meta' and a.get('property','').startswith('og:'): self.og.append(a.get('property'))
         if tag=='meta' and a.get('property')=='og:url': self.og_urls.append(a.get('content',''))
     def handle_endtag(self,tag):
@@ -33,6 +36,13 @@ class PageParser(HTMLParser):
         if self.in_title: self.titles.append(data)
 
 def normalize(s): return ''.join(c for c in unicodedata.normalize('NFKD',s) if not unicodedata.combining(c)).lower()
+def normalize_catalogue(s):
+    value=''.join(c for c in unicodedata.normalize('NFD',s) if unicodedata.category(c)!='Mn')
+    return value.casefold().replace('ß','ss').replace('ø','o').replace('ł','l').replace('đ','d').replace('æ','ae').replace('œ','oe').strip()
+def public_locale_path(lang,path):
+    if path=='index.html':
+        return '' if lang=='en' else f'{lang}/'
+    return path if lang=='en' else f'{lang}/{path}'
 def main():
     errors=[]
     names=json.loads((ROOT/'data/names/names.json').read_text())
@@ -176,11 +186,31 @@ def main():
     for path in detail_pages:
         if '<meta name="robots" content="noindex,follow">' not in path.read_text(encoding='utf-8'):
             errors.append(f'{path.name}: legacy detail page must not be indexed')
-    pages=main_pages+detail_pages+scoped_pages
+    locale_main_pages=[]
+    locale_scoped_pages=[]
+    for language in LANGS[1:]:
+        for page in main_pages:
+            target=ROOT/language/page.name
+            if not target.exists(): errors.append(f'Missing {language} page: {target.relative_to(ROOT)}')
+            else: locale_main_pages.append(target)
+        for filename in expected_scoped:
+            target=ROOT/language/'names'/filename
+            if not target.exists(): errors.append(f'Missing {language} detail page: {target.relative_to(ROOT)}')
+            else: locale_scoped_pages.append(target)
+    pages=main_pages+detail_pages+scoped_pages+locale_main_pages+locale_scoped_pages
     titles=[]; descriptions=[]
     metadata={}
+    indexed_urls=set()
+    link_targets={}
+    home_parser=PageParser(); home_parser.feed((ROOT/'index.html').read_text(encoding='utf-8'))
+    home_canonical=home_parser.canonicals[0] if home_parser.canonicals else ''
+    base_url=home_canonical if home_canonical.endswith('/') else ''
+    catalogue_unique={(normalize_catalogue(entry['name']),entry['gender']) for entries in catalogues.values() for entry in entries}
+    expected_counts={'girl':sum(gender=='girl' for _,gender in catalogue_unique),'boy':sum(gender=='boy' for _,gender in catalogue_unique)}
+    home_names=[entry['id'] for entry in catalogues['english'] if entry['gender']=='girl'][:4]
     for path in pages:
         p=PageParser(); p.feed(path.read_text())
+        relative_path=path.relative_to(ROOT).as_posix()
         if p.h1!=1: errors.append(f'{path.relative_to(ROOT)}: expected one h1')
         if len(p.titles)!=1: errors.append(f'{path.relative_to(ROOT)}: missing title')
         if len(p.descriptions)!=1: errors.append(f'{path.relative_to(ROOT)}: missing description')
@@ -188,33 +218,75 @@ def main():
         if len(p.og_urls)!=1: errors.append(f'{path.relative_to(ROOT)}: missing og:url')
         if len(p.canonicals)==1 and len(p.og_urls)==1 and p.canonicals[0]!=p.og_urls[0]:
             errors.append(f'{path.relative_to(ROOT)}: canonical and og:url differ')
+        if p.titles and not p.titles[0].strip(): errors.append(f'{relative_path}: empty title')
+        if p.descriptions and not p.descriptions[0].strip(): errors.append(f'{relative_path}: empty description')
         if 'og:title' not in p.og or 'og:image' not in p.og: errors.append(f'{path.relative_to(ROOT)}: missing OG metadata')
-        titles.extend(p.titles); descriptions.extend(p.descriptions)
-        metadata[path.relative_to(ROOT).as_posix()]=(p.canonicals[0] if p.canonicals else '',p.og_urls[0] if p.og_urls else '')
+        expected_lang=relative_path.split('/')[0] if relative_path.split('/')[0] in LANGS else 'en'
+        if p.html_lang!=[expected_lang]: errors.append(f'{relative_path}: html lang does not match its locale')
+        metadata[relative_path]=(p.canonicals[0] if p.canonicals else '',p.og_urls[0] if p.og_urls else '')
+        if p.robots==['index,follow']:
+            titles.extend(p.titles); descriptions.extend(p.descriptions)
+            indexed_urls.add(p.canonicals[0] if p.canonicals else '')
+            route_parts=relative_path.split('/')
+            route_path='/'.join(route_parts[1:]) if route_parts[0] in LANGS[1:] else relative_path
+            expected_alternates={(language,base_url+public_locale_path(language,route_path)) for language in LANGS}
+            expected_alternates.add(('x-default',base_url+public_locale_path('en',route_path)))
+            if set(p.hreflangs)!=expected_alternates or len(p.hreflangs)!=len(expected_alternates):
+                errors.append(f'{relative_path}: invalid or incomplete hreflang alternates')
+        elif p.hreflangs:
+            errors.append(f'{relative_path}: noindex page must not advertise hreflang alternates')
+        html=path.read_text(encoding='utf-8')
+        if re.search(r'https://[^/"\s]+\.github\.io/nameora/',html,re.IGNORECASE):
+            errors.append(f'{relative_path}: stale GitHub Pages URL remains in page metadata')
+        if relative_path.endswith('index.html'):
+            if 'Loading names…' in html or 'id="popularity-availability"' in html:
+                errors.append(f'{relative_path}: homepage contains a loading placeholder or popularity section')
+            if relative_path in ('index.html',)+tuple(f'{lang}/index.html' for lang in LANGS[1:]):
+                rendered_ids=re.findall(r'href="names/english--([a-z0-9-]+)\.html"',html)
+                if rendered_ids.count(home_names[0])<2 or any(name_id not in rendered_ids for name_id in home_names):
+                    errors.append(f'{relative_path}: initial name cards are not in source HTML')
+                count_values=[int(value) for value in re.findall(r'data-global-name-count="(\d+)"',html)]
+                if count_values!=[expected_counts['girl'],expected_counts['boy']]:
+                    errors.append(f'{relative_path}: global category counts are incorrect')
+                if any(href.endswith(('popular-names.html','unique-names.html')) for href in p.links):
+                    errors.append(f'{relative_path}: homepage links to unsupported popularity pages')
+        elif any(href.endswith(('popular-names.html','unique-names.html')) for href in p.links):
+            errors.append(f'{relative_path}: page links to unsupported popularity pages')
         for k in p.keys:
             if k not in keys: errors.append(f'{path.relative_to(ROOT)}: missing translation key {k}')
         for ref in p.links+p.assets:
             u=urlsplit(ref)
             if u.scheme or u.netloc or ref.startswith('#') or ref.startswith('data:'): continue
-            target=(path.parent/unquote(u.path)).resolve()
-            if not target.exists(): errors.append(f'{path.relative_to(ROOT)}: broken {ref}')
+            target_key=(path.parent,u.path)
+            exists=link_targets.get(target_key)
+            if exists is None:
+                exists=(path.parent/unquote(u.path)).resolve().exists()
+                link_targets[target_key]=exists
+            if not exists: errors.append(f'{path.relative_to(ROOT)}: broken {ref}')
     if len(titles)!=len(set(titles)): errors.append('Duplicate page titles')
     if len(descriptions)!=len(set(descriptions)): errors.append('Duplicate meta descriptions')
-    home_canonical=metadata.get('index.html',('', ''))[0]
-    base_url=home_canonical[:-len('index.html')] if home_canonical.endswith('index.html') else ''
     if not base_url:
-        errors.append('index.html canonical URL must end in index.html')
+        errors.append('Homepage canonical URL must be a trailing-slash site root')
     else:
         for path,canonical_pair in metadata.items():
-            expected_url=base_url+path
+            route_parts=path.split('/')
+            language=route_parts[0] if route_parts[0] in LANGS[1:] else 'en'
+            route_path='/'.join(route_parts[1:]) if language!='en' else path
+            expected_url=base_url+public_locale_path(language,route_path)
             if canonical_pair[0]!=expected_url:
                 errors.append(f'{path}: canonical URL does not match its page path')
             if canonical_pair[1]!=expected_url:
                 errors.append(f'{path}: og:url does not match its page path')
         expected_sitemap_url=base_url+'sitemap.xml'
         robots_path=ROOT/'robots.txt'
-        if not robots_path.exists() or f'Sitemap: {expected_sitemap_url}' not in robots_path.read_text(encoding='utf-8'):
-            errors.append('robots.txt sitemap URL does not match the canonical base URL')
+        if not robots_path.exists():
+            errors.append('Missing robots.txt')
+        else:
+            robots=robots_path.read_text(encoding='utf-8')
+            if 'Allow: /' not in robots.splitlines():
+                errors.append('robots.txt must allow crawling from the site root')
+            if f'Sitemap: {expected_sitemap_url}' not in robots.splitlines():
+                errors.append('robots.txt sitemap URL does not match the canonical base URL')
         sitemap_path=ROOT/'sitemap.xml'
         if not sitemap_path.exists():
             errors.append('Missing sitemap.xml')
@@ -227,11 +299,13 @@ def main():
                 namespace='{http://www.sitemaps.org/schemas/sitemap/0.9}'
                 entries=sitemap_root.findall(f'{namespace}url')
                 locations=[entry.findtext(f'{namespace}loc','') for entry in entries]
-                expected_locations={base_url+path for path in metadata if path not in {'unisex-names.html'} and not (path.startswith('names/') and path.split('/')[-1] in expected_detail_pages)}
+                expected_locations=indexed_urls
                 if len(locations)!=len(expected_locations):
                     errors.append(f'Sitemap count {len(locations)} != {len(expected_locations)}')
                 if len(locations)!=len(set(locations)):
                     errors.append('Duplicate sitemap URLs')
+                if len(locations)!=len(indexed_urls):
+                    errors.append(f'Sitemap URL count {len(locations)} != expected indexable count {len(indexed_urls)}')
                 if set(locations)!=expected_locations:
                     errors.append('Sitemap URLs do not match generated page canonicals')
                 for entry in entries:
@@ -241,6 +315,6 @@ def main():
                         break
     if errors:
         print('\n'.join(errors)); return 1
-    print(f'OK: {len(names)} original names, {len(main_pages)} main pages, {len(detail_pages)} legacy and {len(scoped_pages)} tradition detail pages, {len(keys)} translation keys; links, sitemap and metadata valid.')
+    print(f'OK: {len(names)} original names, {len(main_pages)+len(locale_main_pages)} main pages across six locales, {len(detail_pages)} noindex legacy pages, {len(scoped_pages)+len(locale_scoped_pages)} tradition detail pages, {len(indexed_urls)} sitemap URLs, {len(keys)} translation keys; links, metadata and hreflang valid.')
     return 0
 if __name__=='__main__': sys.exit(main())

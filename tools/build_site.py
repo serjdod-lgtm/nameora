@@ -2,12 +2,17 @@
 """Generate static, SEO-friendly Nameora pages. Run from any directory with Python 3."""
 from pathlib import Path
 from html import escape
+from html.parser import HTMLParser
 import json
 import os
+import re
+import unicodedata
 from datetime import datetime, timezone
 
 ROOT = Path(__file__).resolve().parent.parent
-DOMAIN = os.environ.get('NAMEORA_SITE_URL','https://serjdod-lgtm.github.io/nameora/').rstrip('/')+'/'
+DOMAIN = os.environ.get('NAMEORA_SITE_URL','https://nameora.net/').rstrip('/')+'/'
+LANGUAGES = ('en','de','es','fr','it','uk')
+SHOW_POPULARITY_FEATURES = False
 ICONS = {
  'logo':'<path d="M15 15C6 15 3 11 4 6c1-3 5-4 8-1 3 3 3 6 3 10Zm2 0c0-9 4-12 9-11 3 1 4 5 1 8-3 3-6 3-10 3Zm0 2c9 0 12 4 11 9-1 3-5 4-8 1-3-3-3-6-3-10Zm-2 0c0 9-4 12-9 11-3-1-4-5-1-8 3-3 6-3 10-3Z"/>',
  'sparkles':'<path d="m12 3 1.8 5.2L19 10l-5.2 1.8L12 17l-1.8-5.2L5 10l5.2-1.8L12 3ZM19 2v4m-2-2h4M5 17v4m-2-2h4"/>',
@@ -45,18 +50,24 @@ def logo(prefix=''):
     return f'<a href="{prefix}index.html" class="brand" aria-label="Nameora home"><svg class="brand-mark" viewBox="0 0 32 32" aria-hidden="true"><use href="#i-logo"></use></svg><span>nameora<span class="brand-dot">.</span></span></a>'
 
 NAV = [('index.html','nav.discover','Discover'),('girl-names.html','nav.girls','Girl names'),('boy-names.html','nav.boys','Boy names')]
-EXPLORE = [('unique-names.html','nav.unique','Unique names'),('popular-names.html','nav.popular','Popular names'),('name-meanings.html','nav.meanings','Name meanings'),('german-names.html','nav.german','German names'),('french-names.html','nav.french','French names'),('spanish-names.html','nav.spanish','Spanish names'),('italian-names.html','nav.italian','Italian names')]
+EXPLORE = [('name-meanings.html','nav.meanings','Name meanings'),('german-names.html','nav.german','German names'),('french-names.html','nav.french','French names'),('spanish-names.html','nav.spanish','Spanish names'),('italian-names.html','nav.italian','Italian names')]
+POPULARITY_LINKS = [('unique-names.html','nav.unique','Unique names'),('popular-names.html','nav.popular','Popular names')]
 
-def header(page, prefix=''):
+def header(page, prefix='', language_urls=None):
+    language_urls = language_urls or {}
     nav = ''.join(f'<a href="{prefix}{href}" data-i18n="{key}"' + (' class="active" aria-current="page"' if page == href else '') + f'>{text}</a>' for href,key,text in NAV)
-    menu = ''.join(f'<a href="{prefix}{href}" data-i18n="{key}"' + (' aria-current="page"' if page == href else '') + f'>{text}</a>' for href,key,text in EXPLORE)
+    explore_items=EXPLORE+(POPULARITY_LINKS if SHOW_POPULARITY_FEATURES else [])
+    menu = ''.join(f'<a href="{prefix}{href}" data-i18n="{key}"' + (' aria-current="page"' if page == href else '') + f'>{text}</a>' for href,key,text in explore_items)
     if page=='index.html':
         menu += ''.join(f'<a href="{prefix}{href}" data-i18n="{key}">{text}</a>' for href,key,text in [('english-names.html','nav.english','English names'),('ukrainian-names.html','nav.ukrainian','Ukrainian names')])
-    langs = ''.join(f'<button type="button" data-language="{code}" role="menuitemradio" aria-checked="{str(code=="en").lower()}"><span>{name}</span><span>{code.upper()}</span></button>' for code,name in [('en','English'),('de','Deutsch'),('es','Español'),('fr','Français'),('it','Italiano'),('uk','Українська')])
+    langs = ''.join(f'<button type="button" data-language="{code}" data-language-url="{language_urls.get(code,"")}" role="menuitemradio" aria-checked="{str(code=="en").lower()}"><span>{name}</span><span>{code.upper()}</span></button>' for code,name in [('en','English'),('de','Deutsch'),('es','Español'),('fr','Français'),('it','Italiano'),('uk','Українська')])
     return f'''<a class="skip-link" href="#main" data-i18n="skip">Skip to content</a><header class="site-header"><div class="container header-inner">{logo(prefix)}<nav class="primary-nav" id="primary-nav" aria-label="Main navigation" data-i18n-aria="nav.main">{nav}<div class="nav-dropdown"><button type="button" id="explore-toggle" aria-expanded="false" aria-controls="explore-menu"><span data-i18n="nav.explore">Explore</span>{icon('chevron-down')}</button><div class="dropdown-panel" id="explore-menu" hidden><div class="menu-label" data-i18n="nav.more">More to discover</div>{menu}</div></div></nav><div class="header-actions"><div class="language-control"><button type="button" class="language-button" id="language-button" aria-expanded="false" aria-controls="language-menu" aria-label="Choose language" data-i18n-aria="language.choose">{icon('globe')}<span id="language-code">EN</span>{icon('chevron-down','chevron')}</button><div class="language-menu" id="language-menu" role="menu" hidden>{langs}</div></div><button type="button" class="icon-button" id="theme-toggle" aria-label="Switch to dark mode" title="Switch to dark mode" data-i18n-aria="theme.dark" data-i18n-title="theme.dark">{icon('moon','theme-icon-light')}{icon('sun','theme-icon-dark')}</button><span class="header-divider"></span><a href="{prefix}favorites.html" class="header-favorites" aria-label="Favorites" data-i18n-aria="nav.favorites">{icon('heart')}<span data-i18n="nav.favorites">Favorites</span><span class="favorite-count" hidden>0</span></a><button type="button" class="icon-button mobile-toggle" id="mobile-toggle" aria-expanded="false" aria-controls="primary-nav" aria-label="Open menu" data-i18n-aria="nav.open">{icon('menu')}</button></div></div></header>'''
 
 def footer(prefix='', home=False):
-    cols = [("footer.discover","Discover",[('girl-names.html','nav.girls','Girl names'),('boy-names.html','nav.boys','Boy names'),('unique-names.html','nav.unique','Unique names'),('popular-names.html','nav.popular','Popular names')]),('footer.world','Naming traditions',[('german-names.html','nav.german','German names'),('french-names.html','nav.french','French names'),('spanish-names.html','nav.spanish','Spanish names'),('italian-names.html','nav.italian','Italian names')]),('footer.about','A little about us',[('about.html','nav.about','About Nameora'),('favorites.html','nav.favorites','Favorites'),('privacy.html','nav.privacy','Privacy')])]
+    discover_links=[('girl-names.html','nav.girls','Girl names'),('boy-names.html','nav.boys','Boy names')]
+    if SHOW_POPULARITY_FEATURES:
+        discover_links.extend(POPULARITY_LINKS)
+    cols = [("footer.discover","Discover",discover_links),('footer.world','Naming traditions',[('german-names.html','nav.german','German names'),('french-names.html','nav.french','French names'),('spanish-names.html','nav.spanish','Spanish names'),('italian-names.html','nav.italian','Italian names')]),('footer.about','A little about us',[('about.html','nav.about','About Nameora'),('favorites.html','nav.favorites','Favorites'),('privacy.html','nav.privacy','Privacy')])]
     if home:
         cols[1][2].extend([('english-names.html','nav.english','English names'),('ukrainian-names.html','nav.ukrainian','Ukrainian names')])
     col_html = ''.join(f'<div class="footer-column"><h2 data-i18n="{key}">{title}</h2>'+''.join(f'<a href="{prefix}{href}" data-i18n="{k}">{t}</a>' for href,k,t in links)+ ('<button type="button" id="seasonal-toggle" class="seasonal-setting" role="switch" aria-checked="true"><span class="seasonal-switch"></span><span data-i18n="seasonal.setting">Seasonal touches</span></button>' if key=='footer.about' else '') + '</div>' for key,title,links in cols)
@@ -76,14 +87,16 @@ def wheel_svg():
         paths.append(f'<g data-segment="{i}"><path class="segment" d="M{center},{center} L{x1:.3f},{y1:.3f} A{radius},{radius} 0 0 1 {x2:.3f},{y2:.3f} Z" fill="{COLORS[i]}"/><text x="220" y="82" text-anchor="middle" dominant-baseline="middle" transform="rotate({angle} 220 220) rotate({flip} 220 82)">{name}</text></g>')
     return '<svg class="wheel-svg" id="name-wheel" viewBox="0 0 440 440" role="img" aria-label="Name wheel" data-i18n-aria="wheel.aria"><circle cx="220" cy="220" r="212" fill="#fff"/>' + ''.join(paths) + '<circle cx="220" cy="220" r="204" fill="none" stroke="#fff" stroke-width="3"/></svg>'
 
-def category_card(href,key,title,count,index,art):
-    count_markup=count if index in (3,4) else f'<p data-name-count="{count}">{count} names to discover</p>'
+def category_card(href,key,title,count,index,art,translations):
+    count_markup=count if index in (3,4) else f'<p data-global-name-count="{count}">{escape(translations["count.names"].replace("{count}",str(count)))}</p>'
     return f'<a class="category-card" href="{href}"><span class="category-index">0{index} /</span>{icon(art,"category-art")}<div><h3 data-i18n="{key}">{title}</h3>{count_markup}</div><span class="category-arrow">{icon("arrow-up-right")}</span></a>'
 
-def home(total_names):
-    cats=''.join([category_card('girl-names.html','nav.girls','Girl names','girl',1,'flower'),category_card('boy-names.html','nav.boys','Boy names','boy',2,'sunrise'),category_card('name-meanings.html','nav.meanings','Name meanings','',3,'book'),category_card('favorites.html','nav.favorites','Favorites','',4,'heart')])
+def home(total_names, girl_count, boy_count, catalogue_names, translations, lang):
+    cats=''.join([category_card('girl-names.html','nav.girls','Girl names',girl_count,1,'flower',translations),category_card('boy-names.html','nav.boys','Boy names',boy_count,2,'sunrise',translations),category_card('name-meanings.html','nav.meanings','Name meanings','',3,'book',translations),category_card('favorites.html','nav.favorites','Favorites','',4,'heart',translations)])
     countries=''.join(f'<a class="country-card" href="{href}"><span class="country-code">{code}</span><div><strong data-i18n="{key}">{title}</strong><small data-i18n="{subkey}">{sub}</small></div>{icon("arrow-up-right")}</a>' for href,code,key,title,subkey,sub in [('german-names.html','DE','nav.german','German names','country.german','Timeless & grounded'),('french-names.html','FR','nav.french','French names','country.french','Elegant & effortless'),('spanish-names.html','ES','nav.spanish','Spanish names','country.spanish','Warm & expressive'),('italian-names.html','IT','nav.italian','Italian names','country.italian','Melodic & full of life'),('english-names.html','EN','nav.english','English names','country.english','Classic & versatile'),('ukrainian-names.html','UA','nav.ukrainian','Ukrainian names','country.ukrainian','Poetic & resilient')])
-    return f'''<main id="main"><section class="hero"><div class="container hero-grid"><div class="hero-copy"><p class="eyebrow">{icon('sparkles')}<span data-i18n="hero.eyebrow">Every great story starts with a name</span></p><h1 data-i18n-html="hero.title">Find a name.<br>Discover its <br><em>meaning.</em></h1><p class="hero-description" data-i18n="hero.description">Explore French, English, German, Italian, Spanish and Ukrainian names in six separate traditions.</p><div class="hero-actions"><a class="button button-primary" href="#browse"><span data-i18n="hero.explore">Explore names</span>{icon('arrow-right')}</a><a class="text-link" href="#how-it-works"><span data-i18n="hero.how">How it works</span></a></div><div class="hero-proof"><div class="proof-icons"><span class="proof-icon">{icon('globe')}</span><span class="proof-icon">{icon('heart')}</span><span class="proof-icon">{icon('sparkles')}</span></div><p><strong data-i18n="hero.proofStrong">Thoughtfully curated.</strong> <span data-i18n="hero.proof">Freely explored.</span></p></div></div><div class="wheel-area" id="wheel-area"><div class="wheel-backdrop" aria-hidden="true"></div><p class="wheel-topline"><span class="mini-dot"></span><span data-i18n="wheel.topline">A little chance. A lot of possibility.</span></p><div class="wheel-gender" role="group" aria-label="Choose name gender" data-i18n-aria="wheel.gender"><button type="button" data-gender="girl" data-i18n="nav.girls">Girl names</button><button type="button" data-gender="boy" data-i18n="nav.boys">Boy names</button><button type="button" data-gender="all" hidden class="active" aria-pressed="true" data-i18n="wheel.all">All names</button></div><div class="wheel-stage"><div class="wheel-pointer" aria-hidden="true"></div>{wheel_svg()}<div class="wheel-hub" aria-hidden="true"><svg class="brand-mark" viewBox="0 0 32 32"><use href="#i-logo"></use></svg></div>{icon('sparkles','wheel-deco one')}{icon('sparkles','wheel-deco two')}<span class="wheel-deco three"></span><span class="wheel-deco four"></span></div><button type="button" class="button button-primary spin-button" id="spin-wheel">{icon('rotate')}<span data-i18n="wheel.spin">Spin the wheel</span></button><p class="wheel-note" id="wheel-status" role="status" aria-live="polite" data-i18n="wheel.note">No wrong turns. Just beautiful possibilities.</p><button type="button" id="reset-exclusions" class="reset-exclusions" hidden data-i18n="wheel.resetExclusions">Reset excluded names</button></div></div><div id="seasonal-decorations" aria-hidden="true"></div></section><section class="result-section container" id="wheel-result" hidden aria-live="polite"></section><div class="trust-strip"><div class="container trust-inner"><div class="trust-item">{icon('book')}<span><strong>{total_names}</strong> <span data-i18n="trust.names">names in this selection</span></span></div><div class="trust-item">{icon('globe')}<span><strong>6</strong> <span data-i18n="trust.languages">languages to explore</span></span></div><div class="trust-item">{icon('compass')}<span><strong>6</strong> <span data-i18n="trust.origins">naming traditions</span></span></div><div class="trust-item">{icon('heart')}<span data-i18n="trust.free">Free. No sign-up needed.</span></div></div></div><section class="section browse-section" id="browse"><div class="container"><div class="section-head"><div><p class="eyebrow" data-i18n="browse.eyebrow">A good place to begin</p><h2 class="section-title" data-i18n="browse.title">Explore by category.</h2><p class="section-subtitle" data-i18n="browse.subtitle">Start with what feels right.</p></div><a class="text-link" href="name-meanings.html"><span data-i18n="browse.all">Browse all names</span>{icon('arrow-right')}</a></div><div class="category-grid">{cats}</div></div></section><section class="section popular-section"><div class="container"><div class="section-head"><div><p class="eyebrow" data-i18n="popular.eyebrow">The shortlist</p><h2 class="section-title" data-i18n="popular.title">A few names to fall in love with.</h2></div></div><div class="names-grid" id="home-names"><div class="empty-state"><p data-i18n="loading">Loading names…</p></div></div></div></section><section class="popularity-availability" id="popularity-availability" aria-labelledby="popularity-heading" hidden><div><h2 id="popularity-heading" data-i18n="popularity.heading">Browse by popularity</h2><p id="popularity-unavailable" data-i18n="popularity.unavailable">Reliable popularity data is not yet available. Names are not assigned to these categories.</p></div><div class="popularity-categories"><button type="button" disabled aria-describedby="popularity-unavailable" data-i18n="popularity.popular">Popular names</button><button type="button" disabled aria-describedby="popularity-unavailable" data-i18n="popularity.moderate">Moderately popular names</button><button type="button" disabled aria-describedby="popularity-unavailable" data-i18n="popularity.rare">Rare names</button></div></section><aside class="ad-slot" data-ad-slot="home-between" data-ad-type="adsense" aria-hidden="true"></aside><section class="origins-section"><div class="container origins-grid"><div class="origins-copy"><p class="eyebrow" data-i18n="origins.eyebrow">Every name has roots</p><h2 class="section-title" data-i18n-html="origins.title">Six separate<br>naming traditions.</h2><p data-i18n="origins.description">Choose French, English, German, Italian, Spanish or Ukrainian in the naming tradition selector.</p></div><div class="country-grid">{countries}</div></div></section><section class="section how-section" id="how-it-works"><div class="container"><div class="section-head"><div><p class="eyebrow" data-i18n="how.eyebrow">A little serendipity</p><h2 class="section-title" data-i18n="how.title">Finding the one can be fun.</h2></div></div><div class="how-grid"><div class="how-step"><span class="step-number">01</span><div><h3 data-i18n="how.oneTitle">Make it yours</h3><p data-i18n="how.one">Choose a naming tradition and gender.</p></div></div><div class="how-step"><span class="step-number">02</span><div><h3 data-i18n="how.twoTitle">Give it a spin</h3><p data-i18n="how.two">Our wheel finds a genuinely random name from your selection.</p></div></div><div class="how-step"><span class="step-number">03</span><div><h3 data-i18n="how.threeTitle">Meet your match</h3><p data-i18n="how.three">Discover its meaning, save it, and share a little possibility.</p></div></div></div></div></section><section class="cta-section"><div class="container"><div class="cta-panel"><div><h2 data-i18n="cta.title">A name worth keeping.</h2><p data-i18n="cta.description">Collect the names you love. Your favorites list stays right here, just for you.</p></div><a href="favorites.html" class="button">{icon('heart')}<span data-i18n="cta.button">Explore your favorites</span>{icon('arrow-right')}</a></div></div></section></main>'''
+    initial_names=''.join(static_catalogue_card(name,translations,lang) for name in catalogue_names[:4])
+    popularity = '''<section class="popularity-availability" id="popularity-availability" aria-labelledby="popularity-heading"><div><h2 id="popularity-heading" data-i18n="popularity.heading">Browse by popularity</h2><p id="popularity-unavailable" data-i18n="popularity.unavailable">Reliable popularity data is not yet available. Names are not assigned to these categories.</p></div><div class="popularity-categories"><button type="button" disabled aria-describedby="popularity-unavailable" data-i18n="popularity.popular">Popular names</button><button type="button" disabled aria-describedby="popularity-unavailable" data-i18n="popularity.moderate">Moderately popular names</button><button type="button" disabled aria-describedby="popularity-unavailable" data-i18n="popularity.rare">Rare names</button></div></section>''' if SHOW_POPULARITY_FEATURES else ''
+    return f'''<main id="main"><section class="hero"><div class="container hero-grid"><div class="hero-copy"><p class="eyebrow">{icon('sparkles')}<span data-i18n="hero.eyebrow">Every great story starts with a name</span></p><h1 data-i18n-html="hero.title">Find a name.<br>Discover its <br><em>meaning.</em></h1><p class="hero-description" data-i18n="hero.description">Explore French, English, German, Italian, Spanish and Ukrainian names in six separate traditions.</p><div class="hero-actions"><a class="button button-primary" href="#browse"><span data-i18n="hero.explore">Explore names</span>{icon('arrow-right')}</a><a class="text-link" href="#how-it-works"><span data-i18n="hero.how">How it works</span></a></div><div class="hero-proof"><div class="proof-icons"><span class="proof-icon">{icon('globe')}</span><span class="proof-icon">{icon('heart')}</span><span class="proof-icon">{icon('sparkles')}</span></div><p><strong data-i18n="hero.proofStrong">Thoughtfully curated.</strong> <span data-i18n="hero.proof">Freely explored.</span></p></div></div><div class="wheel-area" id="wheel-area"><div class="wheel-backdrop" aria-hidden="true"></div><p class="wheel-topline"><span class="mini-dot"></span><span data-i18n="wheel.topline">A little chance. A lot of possibility.</span></p><div class="wheel-gender" role="group" aria-label="Choose name gender" data-i18n-aria="wheel.gender"><button type="button" data-gender="girl" data-i18n="nav.girls">Girl names</button><button type="button" data-gender="boy" data-i18n="nav.boys">Boy names</button><button type="button" data-gender="all" hidden class="active" aria-pressed="true" data-i18n="wheel.all">All names</button></div><div class="wheel-stage"><div class="wheel-pointer" aria-hidden="true"></div>{wheel_svg()}<div class="wheel-hub" aria-hidden="true"><svg class="brand-mark" viewBox="0 0 32 32"><use href="#i-logo"></use></svg></div>{icon('sparkles','wheel-deco one')}{icon('sparkles','wheel-deco two')}<span class="wheel-deco three"></span><span class="wheel-deco four"></span></div><button type="button" class="button button-primary spin-button" id="spin-wheel">{icon('rotate')}<span data-i18n="wheel.spin">Spin the wheel</span></button><p class="wheel-note" id="wheel-status" role="status" aria-live="polite" data-i18n="wheel.note">No wrong turns. Just beautiful possibilities.</p><button type="button" id="reset-exclusions" class="reset-exclusions" hidden data-i18n="wheel.resetExclusions">Reset excluded names</button></div></div><div id="seasonal-decorations" aria-hidden="true"></div></section><section class="result-section container" id="wheel-result" hidden aria-live="polite"></section><div class="trust-strip"><div class="container trust-inner"><div class="trust-item">{icon('book')}<span><strong>{total_names}</strong> <span data-i18n="trust.names">names in this selection</span></span></div><div class="trust-item">{icon('globe')}<span><strong>6</strong> <span data-i18n="trust.languages">languages to explore</span></span></div><div class="trust-item">{icon('compass')}<span><strong>6</strong> <span data-i18n="trust.origins">naming traditions</span></span></div><div class="trust-item">{icon('heart')}<span data-i18n="trust.free">Free. No sign-up needed.</span></div></div></div><section class="section browse-section" id="browse"><div class="container"><div class="section-head"><div><p class="eyebrow" data-i18n="browse.eyebrow">A good place to begin</p><h2 class="section-title" data-i18n="browse.title">Explore by category.</h2><p class="section-subtitle" data-i18n="browse.subtitle">Start with what feels right.</p></div><a class="text-link" href="name-meanings.html"><span data-i18n="browse.all">Browse all names</span>{icon('arrow-right')}</a></div><div class="category-grid">{cats}</div></div></section><section class="section popular-section"><div class="container"><div class="section-head"><div><p class="eyebrow" data-i18n="popular.eyebrow">The shortlist</p><h2 class="section-title" data-i18n="popular.title">A few names to fall in love with.</h2></div></div><div class="names-grid" id="home-names">{initial_names}</div></div></section>{popularity}<aside class="ad-slot" data-ad-slot="home-between" data-ad-type="adsense" aria-hidden="true"></aside><section class="origins-section"><div class="container origins-grid"><div class="origins-copy"><p class="eyebrow" data-i18n="origins.eyebrow">Every name has roots</p><h2 class="section-title" data-i18n-html="origins.title">Six separate<br>naming traditions.</h2><p data-i18n="origins.description">Choose French, English, German, Italian, Spanish or Ukrainian in the naming tradition selector.</p></div><div class="country-grid">{countries}</div></div></section><section class="section how-section" id="how-it-works"><div class="container"><div class="section-head"><div><p class="eyebrow" data-i18n="how.eyebrow">A little serendipity</p><h2 class="section-title" data-i18n="how.title">Finding the one can be fun.</h2></div></div><div class="how-grid"><div class="how-step"><span class="step-number">01</span><div><h3 data-i18n="how.oneTitle">Make it yours</h3><p data-i18n="how.one">Choose a naming tradition and gender.</p></div></div><div class="how-step"><span class="step-number">02</span><div><h3 data-i18n="how.twoTitle">Give it a spin</h3><p data-i18n="how.two">Our wheel finds a genuinely random name from your selection.</p></div></div><div class="how-step"><span class="step-number">03</span><div><h3 data-i18n="how.threeTitle">Meet your match</h3><p data-i18n="how.three">Discover its meaning, save it, and share a little possibility.</p></div></div></div></div></section><section class="cta-section"><div class="container"><div class="cta-panel"><div><h2 data-i18n="cta.title">A name worth keeping.</h2><p data-i18n="cta.description">Collect the names you love. Your favorites list stays right here, just for you.</p></div><a href="favorites.html" class="button">{icon('heart')}<span data-i18n="cta.button">Explore your favorites</span>{icon('arrow-right')}</a></div></div></section></main>'''
 
 PAGES = {
  'index.html':('Nameora — Find a Name. Discover Its Meaning.','Discover names from six separate French, English, German, Italian, Spanish and Ukrainian traditions.','home',None),
@@ -140,6 +153,102 @@ def about(privacy=False):
         content='<h2 data-i18n="about.storyTitle">Every name has a story</h2><p data-i18n="about.story">Nameora brings together names from different languages and cultures in a calm, welcoming space. We believe finding a name should feel like discovery, not a task. Start with a little curiosity, give the wheel a spin, and see what speaks to you.</p><h2 data-i18n="about.dataTitle">Thoughtfully curated, honestly explained</h2><p data-i18n="about.data">The six separate catalogues are being researched. Each published membership has sources; uncertain records remain under review. Meanings and origins can vary between sources.</p><h2 data-i18n="about.languageTitle">One world, six languages</h2><p data-i18n="about.language">Explore in English, German, Spanish, French, Italian or Ukrainian. Your interface language is independent of the naming traditions you browse. Names themselves are never artificially translated.</p><h2 data-i18n="about.sourcesTitle">Sources & further reading</h2><p data-i18n="about.sources">Name meanings are based on established onomastic references. Consult Behind the Name and Oxford’s Dictionary of First Names for further context. Pronunciation guides are approximate English respellings; local pronunciation can differ.</p><p><a href="https://www.behindthename.com/" target="_blank" rel="noopener noreferrer">Behind the Name ↗</a> · <a href="https://www.oxfordreference.com/" target="_blank" rel="noopener noreferrer">Oxford Reference ↗</a></p>'
     return f'<main id="main">{page_hero(kind,title,desc)}<article class="about-content container">{content}</article></main>'
 
+def static_catalogue_card(entry, translations, lang):
+    meaning = escape(entry['meaning'][lang])
+    meaning_html = f'<p class="meaning">{meaning}</p>' if meaning else ''
+    gender = escape(translations[f'gender.{entry["gender"]}'])
+    origin = escape(translations[f'origin.{entry["tradition"]}'])
+    label = escape(translations['favorites.add'])
+    view = escape(translations['detail.view'])
+    name = escape(entry['name'])
+    href = f'names/{entry["tradition"]}--{entry["id"]}.html'
+    return f'<article class="name-card"><div class="name-card-top"><span class="origin-label"><span class="origin-dot {entry["gender"]}"></span>{origin}</span><button type="button" class="favorite-button" data-favorite="{entry["id"]}" aria-label="{label}: {name}">{icon("heart")}</button></div><h3><a href="{href}">{name}</a></h3>{meaning_html}<div class="name-card-bottom"><span class="gender-pill">{gender}</span><a class="text-link" href="{href}">{view}{icon("arrow-right")}</a></div></article>'
+
+
+class LocalizedHTMLParser(HTMLParser):
+    VOID_ELEMENTS = {'area','base','br','col','embed','hr','img','input','link','meta','param','source','track','wbr'}
+
+    def __init__(self, translations):
+        super().__init__(convert_charrefs=False)
+        self.translations = translations
+        self.output = []
+        self.skipped = []
+
+    def handle_starttag(self, tag, attrs):
+        if self.skipped:
+            if tag not in self.VOID_ELEMENTS:
+                self.skipped.append(tag)
+            return
+        values = dict(attrs)
+        html_key = values.get('data-i18n-html')
+        text_key = values.get('data-i18n')
+        for attr,key in (('aria-label','data-i18n-aria'),('title','data-i18n-title'),('placeholder','data-i18n-placeholder')):
+            if values.get(key):
+                values[attr] = self.translations[values[key]]
+        if html_key or text_key:
+            self.output.append(self.get_starttag_text())
+            value = self.translations[html_key or text_key]
+            self.output.append(value if html_key else escape(value))
+            if tag not in self.VOID_ELEMENTS:
+                self.skipped.append(tag)
+            else:
+                self.output.append(f'</{tag}>')
+            return
+        if any(key in values for key in ('data-i18n-aria','data-i18n-title','data-i18n-placeholder')):
+            self.output.append('<' + tag + ''.join(
+                f' {key}' if value is None else f' {key}="{escape(value, quote=True)}"'
+                for key,value in attrs if key not in ('aria-label','title','placeholder')
+            ) + ''.join(
+                f' {key}="{escape(values[key], quote=True)}"'
+                for key in ('aria-label','title','placeholder') if key in values
+            ) + '>')
+            return
+        self.output.append(self.get_starttag_text())
+
+    def handle_startendtag(self, tag, attrs):
+        if not self.skipped:
+            self.output.append(self.get_starttag_text())
+
+    def handle_endtag(self, tag):
+        if self.skipped:
+            current = self.skipped.pop()
+            if not self.skipped:
+                self.output.append(f'</{tag}>')
+            return
+        self.output.append(f'</{tag}>')
+
+    def handle_data(self, data):
+        if not self.skipped:
+            self.output.append(data)
+
+    def handle_entityref(self, name):
+        if not self.skipped:
+            self.output.append(f'&{name};')
+
+    def handle_charref(self, name):
+        if not self.skipped:
+            self.output.append(f'&#{name};')
+
+    def handle_comment(self, data):
+        if not self.skipped:
+            self.output.append(f'<!--{data}-->')
+
+    def handle_decl(self, decl):
+        if not self.skipped:
+            self.output.append(f'<!{decl}>')
+
+    def localized(self, source):
+        self.feed(source)
+        if self.skipped:
+            raise ValueError(f'Unclosed translated HTML element: {self.skipped[-1]}')
+        return ''.join(self.output)
+
+
+def normalize_name(value):
+    value = ''.join(char for char in unicodedata.normalize('NFD', value) if unicodedata.category(char) != 'Mn')
+    return value.casefold().replace('ß','ss').replace('ø','o').replace('ł','l').replace('đ','d').replace('æ','ae').replace('œ','oe').strip()
+
+
 def static_card(n):
     meaning=(n.get('meaning') or {}).get('en','')
     meaning_html=f'<p class="meaning">{escape(meaning)}</p>' if meaning else ''
@@ -160,44 +269,124 @@ def safe_detail(n):
     name=escape(n['name'])
     return f'''<main id="main" data-name-id="{n['id']}" data-original-name="{escape(n['name'],quote=True)}"><section class="page-hero detail-hero"><div class="container"><div class="breadcrumb"><a href="../index.html" data-i18n="nav.discover">Discover</a>{icon('chevron-right')}<a href="../name-meanings.html" data-i18n="nav.meanings">Name meanings</a>{icon('chevron-right')}<span>{name}</span></div><div class="detail-heading"><div><h1>{name}</h1><p id="detail-unavailable" data-i18n="detail.unavailable">This name is not available in the selected provisional catalogue.</p></div></div></div></section><div id="detail-available" hidden><section class="container detail-content"><article class="detail-panel"><p id="detail-english-facts" data-i18n="detail.englishFacts" hidden>Meaning and etymology are currently available in English.</p><section class="detail-meaning-section"><h2 data-i18n="detail.meaning">Meaning</h2><p class="detail-meaning" id="detail-meaning" hidden></p></section><section id="detail-description-section" hidden><p id="detail-description"></p></section><section id="detail-etymology-section" hidden><h2 data-i18n="detail.etymology">Etymology & history</h2><p id="detail-etymology"></p></section><section><h2 data-i18n="detail.sources">Sources</h2><ul id="detail-sources"></ul></section><p id="detail-meaning-note" hidden></p></article><aside class="detail-panel"><h2 data-i18n="detail.atGlance">At a glance</h2><dl class="facts"><div><dt data-i18n="detail.gender">Gender</dt><dd id="detail-gender"></dd></div><div id="detail-origin-fact"><dt data-i18n="wheel.tradition">Naming tradition</dt><dd id="detail-origin"></dd></div><div id="detail-pronunciation-fact" hidden><dd id="detail-pronunciation-fact-value"></dd></div><div id="detail-popularity-fact" hidden><dd id="detail-popularity"></dd></div></dl><p id="detail-pronunciation-heading" hidden><span id="detail-pronunciation-value"></span></p><p id="detail-pronunciation-note" hidden></p><div class="detail-actions"><button type="button" class="button button-primary" data-favorite="{n['id']}">{icon('heart')}<span data-i18n="favorites.add">Add to favorites</span></button><button type="button" class="button button-secondary" data-share="{n['id']}">{icon('share')}<span data-i18n="share.name">Share name</span></button><button type="button" class="button button-secondary" data-pin="{n['id']}">{icon('share')}<span data-i18n="share.pin">Pin on Pinterest</span></button></div></aside></section><section class="section related-section" id="detail-related-section" hidden><div class="container"><h2 class="section-title" data-i18n="detail.related">More names to love.</h2><div class="names-grid" id="related-names"></div></div></section></div></main>'''
 
-def html_page(path,title,desc,kind,body,name=None):
-    prefix='../' if path.startswith('names/') else ''
-    canonical=DOMAIN+path
-    schema={'@context':'https://schema.org','@type':'WebSite','name':'Nameora','url':DOMAIN,'description':'Find a Name. Discover Its Meaning.','potentialAction':{'@type':'SearchAction','target':DOMAIN+'name-meanings.html?q={search_term_string}','query-input':'required name=search_term_string'},'inLanguage':['en','de','es','fr','it','uk']}
+def locale_path(lang, path):
+    return path if lang == 'en' else f'{lang}/{path}'
+
+def public_locale_path(lang, path):
+    if path == 'index.html':
+        return '' if lang == 'en' else f'{lang}/'
+    return locale_path(lang, path)
+
+def relative_locale_path(current_path, target_path):
+    return Path(os.path.relpath(target_path, Path(current_path).parent)).as_posix()
+
+def localized_meta(path, page, lang, translations, name=None):
+    if lang == 'en':
+        return page[0], page[1]
     if name:
-        schema={'@context':'https://schema.org','@type':'DefinedTerm','name':name['name'],'description':name['meaning']['en'] or (name.get('description') or {}).get('en',''),'inDefinedTermSet':DOMAIN+'name-meanings.html','url':canonical,'inLanguage':'en'}
-    return f'''<!doctype html>
-<html lang="en" data-theme="light"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><meta name="color-scheme" content="light dark"><meta name="theme-color" content="#285746"><title>{escape(title)}</title><meta name="description" content="{escape(desc)}"><link rel="canonical" href="{canonical}"><meta name="robots" content="index,follow"><meta property="og:type" content="{'article' if name else 'website'}"><meta property="og:site_name" content="Nameora"><meta property="og:title" content="{escape(title)}"><meta property="og:description" content="{escape(desc)}"><meta property="og:url" content="{canonical}"><meta property="og:image" content="{DOMAIN}assets/images/og-cover.png"><meta property="og:image:width" content="1200"><meta property="og:image:height" content="630"><meta property="og:image:alt" content="Nameora — Find a Name. Discover Its Meaning."><meta name="pinterest:image" content="{DOMAIN}assets/images/pinterest-cover.png"><meta property="og:locale" content="en_US"><meta name="twitter:card" content="summary_large_image"><meta name="twitter:title" content="{escape(title)}"><meta name="twitter:description" content="{escape(desc)}"><meta name="twitter:image" content="{DOMAIN}assets/images/og-cover.png"><meta name="twitter:image:alt" content="Nameora — Find a Name. Discover Its Meaning."><link rel="icon" href="{prefix}assets/images/favicon.svg" type="image/svg+xml"><link rel="preload" href="{prefix}assets/fonts/dm-sans-latin.woff2" as="font" type="font/woff2" crossorigin><link rel="preload" href="{prefix}assets/fonts/lora-latin.woff2" as="font" type="font/woff2" crossorigin><link rel="stylesheet" href="{prefix}assets/css/styles.css?v={"20261214-1" if path=="index.html" else "20261213-2"}"><script src="{prefix}assets/js/theme.js"></script><script type="application/ld+json">{json.dumps(schema,ensure_ascii=False,separators=(',',':'))}</script></head><body data-page="{kind}" data-prefix="{prefix}">{sprite()}{header(path,prefix)}{body}{footer(prefix,path=='index.html')}<script type="module" src="{prefix}assets/js/site.js?v={"20261214-1" if path=="index.html" else "20261213-5"}"></script></body></html>'''
+        tradition = translations[f'origin.{name["tradition"]}']
+        return (
+            translations['meta.catalogueDetailTitle'].format(name=name['name'],tradition=tradition),
+            translations['meta.catalogueDetailDescription'].format(name=name['name'],tradition=tradition),
+        )
+    _,_,kind,key = page
+    page_key = key if kind == 'catalogue' else kind
+    if kind == 'home':
+        return translations['meta.homeTitle'],translations['meta.homeDescription']
+    return translations[f'page.{page_key}.title'],translations[f'page.{page_key}.description']
+
+def html_page(path,title,desc,kind,body,name=None,lang='en',page_path=None,indexable=True,translations=None):
+    page_path = page_path or locale_path(lang,path)
+    route_prefix='../' if path.startswith('names/') else ''
+    asset_prefix=route_prefix if lang=='en' else ('../../' if path.startswith('names/') else '../')
+    canonical=DOMAIN+public_locale_path(lang,path)
+    language_urls={code:relative_locale_path(page_path,locale_path(code,path)) for code in LANGUAGES}
+    hreflang = ''.join(f'<link rel="alternate" hreflang="{code}" href="{DOMAIN}{public_locale_path(code,path)}">' for code in LANGUAGES) + f'<link rel="alternate" hreflang="x-default" href="{DOMAIN}{public_locale_path("en",path)}">' if indexable else ''
+    locale_name={'en':'en_US','de':'de_DE','es':'es_ES','fr':'fr_FR','it':'it_IT','uk':'uk_UA'}[lang]
+    robots='index,follow' if indexable else 'noindex,follow'
+    schema={'@context':'https://schema.org','@type':'WebSite','name':'Nameora','url':DOMAIN,'description':desc,'potentialAction':{'@type':'SearchAction','target':DOMAIN+locale_path(lang,'name-meanings.html')+'?q={search_term_string}','query-input':'required name=search_term_string'},'inLanguage':lang}
+    if name:
+        schema={'@context':'https://schema.org','@type':'DefinedTerm','name':name['name'],'description':name['meaning'][lang] or (name.get('description') or {}).get(lang,''),'inDefinedTermSet':DOMAIN+locale_path(lang,'name-meanings.html'),'url':canonical,'inLanguage':lang}
+    html=f'''<!doctype html>
+<html lang="{lang}" data-theme="light"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><meta name="color-scheme" content="light dark"><meta name="theme-color" content="#285746"><title>{escape(title)}</title><meta name="description" content="{escape(desc)}"><link rel="canonical" href="{canonical}">{hreflang}<meta name="robots" content="{robots}"><meta property="og:type" content="{'article' if name else 'website'}"><meta property="og:site_name" content="Nameora"><meta property="og:title" content="{escape(title)}"><meta property="og:description" content="{escape(desc)}"><meta property="og:url" content="{canonical}"><meta property="og:image" content="{DOMAIN}assets/images/og-cover.png"><meta property="og:image:width" content="1200"><meta property="og:image:height" content="630"><meta property="og:image:alt" content="Nameora — Find a Name. Discover Its Meaning."><meta name="pinterest:image" content="{DOMAIN}assets/images/pinterest-cover.png"><meta property="og:locale" content="{locale_name}"><meta name="twitter:card" content="summary_large_image"><meta name="twitter:title" content="{escape(title)}"><meta name="twitter:description" content="{escape(desc)}"><meta name="twitter:image" content="{DOMAIN}assets/images/og-cover.png"><meta name="twitter:image:alt" content="Nameora — Find a Name. Discover Its Meaning."><link rel="icon" href="{asset_prefix}assets/images/favicon.svg" type="image/svg+xml"><link rel="preload" href="{asset_prefix}assets/fonts/dm-sans-latin.woff2" as="font" type="font/woff2" crossorigin><link rel="preload" href="{asset_prefix}assets/fonts/lora-latin.woff2" as="font" type="font/woff2" crossorigin><link rel="stylesheet" href="{asset_prefix}assets/css/styles.css?v={"20261214-1" if path=="index.html" else "20261213-2"}"><script src="{asset_prefix}assets/js/theme.js"></script><script type="application/ld+json">{json.dumps(schema,ensure_ascii=False,separators=(',',':'))}</script></head><body data-page="{kind}" data-prefix="{asset_prefix}" data-route-prefix="{route_prefix}" data-locale="{lang}">{sprite()}{header(path,route_prefix,language_urls)}{body}{footer(route_prefix,path=='index.html')}<script type="module" src="{asset_prefix}assets/js/site.js?v={"20261214-1" if path=="index.html" else "20261213-5"}"></script></body></html>'''
+    if lang != 'en':
+        if translations is None:
+            translations=json.loads((ROOT/'data/translations'/f'{lang}.json').read_text(encoding='utf-8'))
+        html=LocalizedHTMLParser(translations).localized(html)
+    return html
 
 def main():
     memberships=json.loads((ROOT/'data/names/catalogues.json').read_text(encoding='utf-8'))['catalogues']
+    translations={lang:json.loads((ROOT/'data/translations'/f'{lang}.json').read_text(encoding='utf-8')) for lang in LANGUAGES}
+    unique_names={(normalize_name(entry['name']),entry['gender']) for entries in memberships.values() for entry in entries}
+    girl_count=sum(gender=='girl' for _,gender in unique_names)
+    boy_count=sum(gender=='boy' for _,gender in unique_names)
+    initial_names=[dict(entry,tradition='english') for entry in memberships['english'] if entry['gender']=='girl'][:4]
     scoped_paths=[]
-    for path,(title,desc,kind,key) in PAGES.items():
-        if kind=='home': body=home(sum(entry['gender']=='girl' for entry in memberships['english']))
-        elif kind=='catalogue': body=catalogue(key)
-        elif kind=='favorites': body=catalogue('favorites')
-        elif kind in ('about','privacy'): body=about(kind=='privacy')
-        page=html_page(path,title,desc,key if kind=='catalogue' else kind,body)
-        if path=='unisex-names.html':
-            page=page.replace('<meta name="robots" content="index,follow">','<meta name="robots" content="noindex,follow">',1)
-        (ROOT/path).write_text(page,encoding='utf-8')
+    nonindexable={'unisex-names.html'}
+    if not SHOW_POPULARITY_FEATURES:
+        nonindexable.update({'unique-names.html','popular-names.html'})
+    for lang in LANGUAGES:
+        for path,page in PAGES.items():
+            title,desc,kind,key=page
+            page_kind=key if kind=='catalogue' else kind
+            if kind=='home':
+                body=home(sum(entry['gender']=='girl' for entry in memberships['english']),girl_count,boy_count,initial_names,translations[lang],lang)
+            elif kind=='catalogue': body=catalogue(key)
+            elif kind=='favorites': body=catalogue('favorites')
+            elif kind in ('about','privacy'): body=about(kind=='privacy')
+            translated_title,translated_desc=localized_meta(path,page,lang,translations[lang])
+            page_path=locale_path(lang,path)
+            page_html=html_page(
+                path,translated_title,translated_desc,page_kind,body,
+                lang=lang,page_path=page_path,indexable=path not in nonindexable,
+                translations=translations[lang],
+            )
+            target=ROOT/page_path
+            target.parent.mkdir(parents=True,exist_ok=True)
+            target.write_text(page_html,encoding='utf-8')
     names_dir=ROOT/'names'; names_dir.mkdir(parents=True,exist_ok=True)
     for tradition,entries in memberships.items():
         for entry in entries:
+            entry=dict(entry,tradition=tradition)
             display=entry['name']
             path=f"names/{tradition}--{entry['id']}.html"
-            title=f"{display}: {tradition.title()} Name Meaning & Origin | Nameora"
-            desc=f"Discover {display} in the {tradition} naming tradition: {entry['etymology']['en']}"
             body=safe_detail(entry)
-            facts=f"<noscript><p>{escape(tradition.title())} · {escape(entry['gender'].title())}</p><p>{escape(entry['meaning']['en'])}</p><p>{escape(entry['etymology']['en'])}</p><ul>"+''.join(f'<li><a href="{escape(url,quote=True)}">{escape(url)}</a></li>' for url in entry['sources'])+"</ul></noscript>"
-            body=body.replace('<p id="detail-unavailable"','<p hidden id="detail-unavailable"',1).replace('</main>',facts+'</main>',1)
-            (ROOT/path).write_text(html_page(path,title,desc,'detail',body,entry),encoding='utf-8')
+            body=body.replace('<p id="detail-unavailable"','<p hidden id="detail-unavailable"',1)
+            for lang in LANGUAGES:
+                gender_label=translations[lang][f'gender.{entry["gender"]}']
+                facts=f"<noscript><p>{escape(translations[lang][f'origin.{tradition}'])} · {escape(gender_label)}</p><p>{escape(entry['meaning'][lang])}</p><p>{escape(entry['etymology'][lang])}</p><ul>"+''.join(f'<li><a href="{escape(url,quote=True)}">{escape(url)}</a></li>' for url in entry['sources'])+"</ul></noscript>"
+                localized_body=body.replace('</main>',facts+'</main>',1)
+                page_title=f"{display}: {tradition.title()} Name Meaning & Origin | Nameora"
+                page_desc=f"Discover {display} in the {tradition} naming tradition: {entry['etymology']['en']}"
+                translated_title,translated_desc=localized_meta(path,(page_title,page_desc,'detail',None),lang,translations[lang],entry)
+                page_path=locale_path(lang,path)
+                page_html=html_page(
+                    path,translated_title,translated_desc,'detail',localized_body,entry,
+                    lang=lang,page_path=page_path,translations=translations[lang],
+                )
+                target=ROOT/page_path
+                target.parent.mkdir(parents=True,exist_ok=True)
+                target.write_text(page_html,encoding='utf-8')
             scoped_paths.append(path)
-    paths=[path for path in PAGES if path!='unisex-names.html'] + scoped_paths
+    for path in names_dir.glob('*.html'):
+        if path.name in {f'{tradition}--{entry["id"]}.html' for tradition,entries in memberships.items() for entry in entries}:
+            continue
+        contents=path.read_text(encoding='utf-8')
+        if not SHOW_POPULARITY_FEATURES:
+            contents=re.sub(r'<a href="\.\./(?:unique|popular)-names\.html"[^>]*>.*?</a>','',contents)
+        contents=re.sub(r'https://[^/"\s]+\.github\.io/nameora/',DOMAIN,contents)
+        relative=path.relative_to(ROOT).as_posix()
+        canonical=DOMAIN+relative
+        contents=re.sub(r'(<link rel="canonical" href=")[^"]+(">)',rf'\g<1>{canonical}\g<2>',contents,count=1)
+        contents=re.sub(r'(<meta property="og:url" content=")[^"]+(">)',rf'\g<1>{canonical}\g<2>',contents,count=1)
+        path.write_text(contents,encoding='utf-8')
+    paths=[path for path in PAGES if path not in nonindexable] + scoped_paths
+    sitemap_paths=[public_locale_path(lang,path) for lang in LANGUAGES for path in paths]
     (ROOT/'robots.txt').write_text(f'User-agent: *\nAllow: /\nSitemap: {DOMAIN}sitemap.xml\n',encoding='utf-8')
     today=datetime.now(timezone.utc).date().isoformat()
-    sitemap='<?xml version="1.0" encoding="UTF-8"?>\n<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">\n'+''.join(f'<url><loc>{DOMAIN}{p}</loc><lastmod>{today}</lastmod><changefreq>{"weekly" if p=="index.html" else "monthly"}</changefreq></url>\n' for p in paths)+'</urlset>\n'
+    sitemap='<?xml version="1.0" encoding="UTF-8"?>\n<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">\n'+''.join(f'<url><loc>{DOMAIN}{p}</loc><lastmod>{today}</lastmod><changefreq>{"weekly" if not p or p.endswith("/") else "monthly"}</changefreq></url>\n' for p in sitemap_paths)+'</urlset>\n'
     (ROOT/'sitemap.xml').write_text(sitemap,encoding='utf-8')
-    print(f'Built {len(PAGES)} main pages and {len(scoped_paths)} catalogue pages')
+    print(f'Built {len(PAGES)*len(LANGUAGES)} main pages and {len(scoped_paths)*len(LANGUAGES)} catalogue pages across {len(LANGUAGES)} languages ({girl_count} unique girl names, {boy_count} unique boy names).')
 
 if __name__=='__main__': main()
