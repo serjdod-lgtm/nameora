@@ -224,9 +224,13 @@ def main():
         expected_lang=relative_path.split('/')[0] if relative_path.split('/')[0] in LANGS else 'en'
         if p.html_lang!=[expected_lang]: errors.append(f'{relative_path}: html lang does not match its locale')
         metadata[relative_path]=(p.canonicals[0] if p.canonicals else '',p.og_urls[0] if p.og_urls else '')
-        if p.robots==['index,follow']:
-            titles.extend(p.titles); descriptions.extend(p.descriptions)
-            indexed_urls.add(p.canonicals[0] if p.canonicals else '')
+        is_favorites=path.name=='favorites.html'
+        if is_favorites and p.robots!=['noindex, follow']:
+            errors.append(f'{relative_path}: favorites page must be noindex, follow')
+        if p.robots==['index,follow'] or is_favorites:
+            if p.robots==['index,follow']:
+                titles.extend(p.titles); descriptions.extend(p.descriptions)
+                indexed_urls.add(p.canonicals[0] if p.canonicals else '')
             route_parts=relative_path.split('/')
             route_path='/'.join(route_parts[1:]) if route_parts[0] in LANGS[1:] else relative_path
             expected_alternates={(language,base_url+public_locale_path(language,route_path)) for language in LANGS}
@@ -299,6 +303,8 @@ def main():
                 namespace='{http://www.sitemaps.org/schemas/sitemap/0.9}'
                 entries=sitemap_root.findall(f'{namespace}url')
                 locations=[entry.findtext(f'{namespace}loc','') for entry in entries]
+                if any(urlsplit(location).path.endswith('/favorites.html') for location in locations):
+                    errors.append('Sitemap must not include favorites pages')
                 expected_locations=indexed_urls
                 if len(locations)!=len(expected_locations):
                     errors.append(f'Sitemap count {len(locations)} != {len(expected_locations)}')

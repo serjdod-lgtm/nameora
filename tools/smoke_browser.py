@@ -159,6 +159,11 @@ def main() -> int:
             }
             if page.locator('.trust-item strong').first.inner_text().strip() != str(sum(entry['gender']=='girl' for entry in catalogues['english'])):
                 raise AssertionError('Homepage did not report the selected catalogue size')
+            if (page.locator('#wheel-tradition').input_value() != 'english'
+                    or page.locator('#wheel-tradition option:checked').inner_text() != translations['en']['origin.english']
+                    or page.locator('[data-gender="girl"]').get_attribute('aria-pressed') != 'true'
+                    or page.locator('[data-gender="all"]').is_visible()):
+                raise AssertionError('Default wheel selection is not visibly English girl names')
             page.locator('#home-names .name-card').first.wait_for()
             if page.locator('#home-names .name-card').count() < 1:
                 raise AssertionError('Homepage featured-name cards did not load')
@@ -206,6 +211,33 @@ def main() -> int:
             if page.locator('.trust-item strong').first.inner_text().strip() != str(sum(entry['gender']=='boy' for entry in catalogues['english'])):
                 raise AssertionError('Trust count did not follow the selected gender')
             page.locator('[data-gender="girl"]').click()
+            girl_count = sum(entry['gender']=='girl' for entry in catalogues['english'])
+            page.locator('#spin-wheel').click()
+            page.locator('#wheel-result').wait_for(state='visible', timeout=10000)
+            page.locator('#exclude-name').click()
+            if (page.locator('.trust-item strong').first.inner_text().strip() != str(girl_count-1)
+                    or page.locator('#wheel-status').inner_text() != translations['en']['wheel.ready'].replace('{count}', str(girl_count-1))):
+                raise AssertionError('Wheel counts did not decrease after excluding a name')
+            page.locator('[data-gender="boy"]').click()
+            if page.locator('.trust-item strong').first.inner_text().strip() != str(sum(entry['gender']=='boy' for entry in catalogues['english'])):
+                raise AssertionError('An exclusion from another gender affected the wheel count')
+            page.locator('[data-gender="girl"]').click()
+            page.reload(wait_until='domcontentloaded')
+            wait_for_ready(page)
+            if page.locator('.trust-item strong').first.inner_text().strip() != str(girl_count-1):
+                raise AssertionError('Wheel count did not retain the exclusion after reload')
+            page.locator('#reset-exclusions').click()
+            if page.locator('.trust-item strong').first.inner_text().strip() != str(girl_count):
+                raise AssertionError('Wheel count did not recover after resetting exclusions')
+            excluded = [f"english--{entry['id']}" for entry in catalogues['english'] if entry['gender']=='girl']
+            page.evaluate("(excluded) => localStorage.setItem('nameora.excluded', JSON.stringify(excluded))", excluded)
+            page.reload(wait_until='domcontentloaded')
+            wait_for_ready(page)
+            if (page.locator('.trust-item strong').first.inner_text().strip() != '0'
+                    or page.locator('#wheel-status').inner_text() != translations['en']['wheel.none']
+                    or not page.locator('#spin-wheel').is_disabled()):
+                raise AssertionError('Wheel did not report an empty pool when all names were excluded')
+            page.locator('#reset-exclusions').click()
             for width in (1440, 1024, 768, 390, 360, 320):
                 page.set_viewport_size({'width': width, 'height': 900})
                 assert_no_horizontal_overflow(page, 'homepage')
@@ -239,6 +271,10 @@ def main() -> int:
                     raise AssertionError(f'{language} route has the wrong html language')
                 if page.locator('#popularity-availability').count():
                     raise AssertionError(f'{language} homepage rendered unsupported popularity section')
+                if (page.locator('#wheel-tradition option:checked').inner_text() != translations[language]['origin.english']
+                        or page.locator('.trust-item strong').first.inner_text().strip() != str(girl_count)
+                        or page.locator('#wheel-status').inner_text() != translations[language]['wheel.ready'].replace('{count}', str(girl_count))):
+                    raise AssertionError(f'{language} wheel selection or count was incorrect')
                 for gender,count in expected_category_counts.items():
                     expected=translations[language]['count.names'].replace('{count}',str(count))
                     actual=page.locator(f'[data-global-name-count="{count}"]').first.inner_text()
@@ -287,6 +323,10 @@ def main() -> int:
                     if not expected:
                         raise AssertionError(f'No test data for {tradition}/{gender}')
                     page.locator(f'[data-gender="{gender}"]').click()
+                    if (page.locator('.trust-item strong').first.inner_text().strip() != str(len(expected))
+                            or page.locator('#wheel-status').inner_text() != translations['en']['wheel.ready'].replace('{count}', str(len(expected)))
+                            or page.locator('#wheel-tradition option:checked').inner_text() != translations['en'][f'origin.{tradition}']):
+                        raise AssertionError(f'Incorrect wheel selection or count for {tradition}/{gender}')
                     segment_ids = set(page.locator('#name-wheel [data-name-id]').evaluate_all(
                         '(nodes) => nodes.map(node => node.dataset.nameId)'
                     ))

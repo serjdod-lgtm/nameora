@@ -29,8 +29,8 @@ The dependency-free validator checks:
 - Relative links/assets and generated detail files.
 - All six localized versions have unique metadata, self-canonical URLs and
   reciprocal `hreflang` alternates. The sitemap contains only indexable
-  canonical URLs; unsupported popularity pages, unisex pages and legacy
-  detail shells remain available but are noindex.
+  canonical URLs; favorites, unsupported popularity pages, unisex pages and
+  legacy detail shells remain available but are noindex.
 
 Recorded result:
 
@@ -58,7 +58,7 @@ The command runs structural validation, a temporary clean rebuild comparison for
 The structural validator requires exactly 800 unique names, 16 main pages per locale, 800 generated legacy detail pages and 813 tradition detail pages per locale, plus matching, non-empty translation keys in all six languages. It verifies generated page links, canonical/`og:url` agreement, reciprocal `hreflang`, exact sitemap membership, homepage source names and deduplicated category counts, and the `robots.txt` sitemap URL. Name-specific source coverage must remain at or above **58%** (currently 472 of 800 names, or 59.00%); this floor is a regression guard and does not imply that cited entries have been verified or that uncited legacy entries are inaccurate.
 
 The browser suite serves the workspace on an ephemeral local port and checks
-search, wheel and detail membership for each tradition and gender, missing
+search, wheel pool counts and detail membership for each tradition and gender, exclusions, missing
 or invalid data, favorites persistence, language switches, desktop/mobile
 overflow and seasonal settings. These pool checks do not verify linguistic
 evidence. The validator checks generated detail shells. The smoke tests also

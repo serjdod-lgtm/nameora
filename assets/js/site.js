@@ -1,6 +1,6 @@
 /* Nameora application entry point. */
 import {initState,initializeHeader,loadTranslations,state,$,toast,t,write,prefix,updateFavoriteUI,applyTranslations,setTradition,setGender,migrateEntrySets} from './core.js?v=20261214-1';
-import {initWheel} from './wheel.js?v=20261214-1';
+import {initWheel} from './wheel.js?v=20261215-1';
 import {initCatalogue} from './catalogue.js?v=20261214-1';
 import {initDetail} from './detail.js?v=20261214-1';
 import {initSeasonal} from './seasonal.js?v=20261214-1';

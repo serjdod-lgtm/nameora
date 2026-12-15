@@ -22,12 +22,14 @@ function renderWheel() {
   svg.dataset.segmentCount=String(names.length); svg.setAttribute('aria-label',t('wheel.aria'));
 }
 function updateControls() {
+  const count=pool().length;
+  $('.trust-item strong').textContent=String(count);
   $('#wheel-tradition').disabled=spinning;
   $$('[data-gender]').forEach(button=>{const active=button.dataset.gender===state.gender; button.classList.toggle('active',active); button.setAttribute('aria-pressed',String(active)); button.disabled=spinning;});
-  $('#spin-wheel').disabled=spinning||pool().length===0;
+  $('#spin-wheel').disabled=spinning||count===0;
   $('#spin-wheel span').textContent=t(spinning?'wheel.spinning':winner?'wheel.again':'wheel.spin');
   $('#reset-exclusions').hidden=state.excluded.size===0;
-  if(!spinning) $('#wheel-status').textContent=pool().length? (winner?t('wheel.selected',{name:winner.name}):t('wheel.ready',{count:pool().length})) : t('wheel.none');
+  if(!spinning) $('#wheel-status').textContent=count? (winner?t('wheel.selected',{name:winner.name}):t('wheel.ready',{count})) : t('wheel.none');
 }
 function refresh() { segments=sample(pool()); renderWheel(); updateControls(); }
 function popularityHTML(name) {

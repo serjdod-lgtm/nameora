@@ -303,12 +303,14 @@ def html_page(path,title,desc,kind,body,name=None,lang='en',page_path=None,index
     language_urls={code:relative_locale_path(page_path,locale_path(code,path)) for code in LANGUAGES}
     hreflang = ''.join(f'<link rel="alternate" hreflang="{code}" href="{DOMAIN}{public_locale_path(code,path)}">' for code in LANGUAGES) + f'<link rel="alternate" hreflang="x-default" href="{DOMAIN}{public_locale_path("en",path)}">' if indexable else ''
     locale_name={'en':'en_US','de':'de_DE','es':'es_ES','fr':'fr_FR','it':'it_IT','uk':'uk_UA'}[lang]
-    robots='index,follow' if indexable else 'noindex,follow'
+    robots='noindex, follow' if path=='favorites.html' else ('index,follow' if indexable else 'noindex,follow')
     schema={'@context':'https://schema.org','@type':'WebSite','name':'Nameora','url':DOMAIN,'description':desc,'potentialAction':{'@type':'SearchAction','target':DOMAIN+locale_path(lang,'name-meanings.html')+'?q={search_term_string}','query-input':'required name=search_term_string'},'inLanguage':lang}
     if name:
         schema={'@context':'https://schema.org','@type':'DefinedTerm','name':name['name'],'description':name['meaning'][lang] or (name.get('description') or {}).get(lang,''),'inDefinedTermSet':DOMAIN+locale_path(lang,'name-meanings.html'),'url':canonical,'inLanguage':lang}
     html=f'''<!doctype html>
 <html lang="{lang}" data-theme="light"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><meta name="color-scheme" content="light dark"><meta name="theme-color" content="#285746"><title>{escape(title)}</title><meta name="description" content="{escape(desc)}"><link rel="canonical" href="{canonical}">{hreflang}<meta name="robots" content="{robots}"><meta property="og:type" content="{'article' if name else 'website'}"><meta property="og:site_name" content="Nameora"><meta property="og:title" content="{escape(title)}"><meta property="og:description" content="{escape(desc)}"><meta property="og:url" content="{canonical}"><meta property="og:image" content="{DOMAIN}assets/images/og-cover.png"><meta property="og:image:width" content="1200"><meta property="og:image:height" content="630"><meta property="og:image:alt" content="Nameora — Find a Name. Discover Its Meaning."><meta name="pinterest:image" content="{DOMAIN}assets/images/pinterest-cover.png"><meta property="og:locale" content="{locale_name}"><meta name="twitter:card" content="summary_large_image"><meta name="twitter:title" content="{escape(title)}"><meta name="twitter:description" content="{escape(desc)}"><meta name="twitter:image" content="{DOMAIN}assets/images/og-cover.png"><meta name="twitter:image:alt" content="Nameora — Find a Name. Discover Its Meaning."><link rel="icon" href="{asset_prefix}assets/images/favicon.svg" type="image/svg+xml"><link rel="preload" href="{asset_prefix}assets/fonts/dm-sans-latin.woff2" as="font" type="font/woff2" crossorigin><link rel="preload" href="{asset_prefix}assets/fonts/lora-latin.woff2" as="font" type="font/woff2" crossorigin><link rel="stylesheet" href="{asset_prefix}assets/css/styles.css?v={"20261214-1" if path=="index.html" else "20261213-2"}"><script src="{asset_prefix}assets/js/theme.js"></script><script type="application/ld+json">{json.dumps(schema,ensure_ascii=False,separators=(',',':'))}</script></head><body data-page="{kind}" data-prefix="{asset_prefix}" data-route-prefix="{route_prefix}" data-locale="{lang}">{sprite()}{header(path,route_prefix,language_urls)}{body}{footer(route_prefix,path=='index.html')}<script type="module" src="{asset_prefix}assets/js/site.js?v={"20261214-1" if path=="index.html" else "20261213-5"}"></script></body></html>'''
+    if path == 'index.html':
+        html=html.replace('assets/js/site.js?v=20261214-1','assets/js/site.js?v=20261215-1')
     if lang != 'en':
         if translations is None:
             translations=json.loads((ROOT/'data/translations'/f'{lang}.json').read_text(encoding='utf-8'))
@@ -381,7 +383,7 @@ def main():
         contents=re.sub(r'(<link rel="canonical" href=")[^"]+(">)',rf'\g<1>{canonical}\g<2>',contents,count=1)
         contents=re.sub(r'(<meta property="og:url" content=")[^"]+(">)',rf'\g<1>{canonical}\g<2>',contents,count=1)
         path.write_text(contents,encoding='utf-8')
-    paths=[path for path in PAGES if path not in nonindexable] + scoped_paths
+    paths=[path for path in PAGES if path not in nonindexable and path!='favorites.html'] + scoped_paths
     sitemap_paths=[public_locale_path(lang,path) for lang in LANGUAGES for path in paths]
     (ROOT/'robots.txt').write_text(f'User-agent: *\nAllow: /\nSitemap: {DOMAIN}sitemap.xml\n',encoding='utf-8')
     today=datetime.now(timezone.utc).date().isoformat()
