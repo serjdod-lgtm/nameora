@@ -21,7 +21,8 @@ The dependency-free validator checks:
 - Valid individual source URLs, unique IDs and normalized names, generated pages for every record, and no visible empty meaning, pronunciation, description, etymology or popularity fields.
 - Matching, non-empty UI translation keys across all six languages.
 - Six self-contained catalogue collections, unique IDs per collection,
-  independent boy/girl values, six localized fields and HTTPS references.
+  no repeated exact names within a gender, independent boy/girl values,
+  six localized fields and HTTPS references.
 - Exactly 16 main pages in each of six locales, 800 neutral legacy detail
   pages and a detail page for every catalogue entry in each locale.
 - One H1, title, meta description and canonical per page; `og:url` must match each canonical.
@@ -63,7 +64,10 @@ or invalid data, favorites persistence, language switches, desktop/mobile
 overflow and seasonal settings. These pool checks do not verify linguistic
 evidence. The validator checks generated detail shells. The smoke tests also
 check localized detail fields for a new entry in each tradition in all six
-interface languages.
+interface languages. They verify that failed catalogue or translation loads
+replace loading indicators with an error and that retry restores the catalogue.
+It also checks every catalogue card and its generated links across all six
+interface languages, traditions and genders, and samples detail pages at mobile width.
 
 The homepage smoke checks also cover the 1280×800 wheel layout, mobile menu
 backdrop and toggle, omitted popularity section, all six localized routes,

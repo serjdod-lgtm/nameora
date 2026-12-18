@@ -50,7 +50,7 @@ function catalogueCard(name) {
 }
 function render() {
   const names=filtered(); const total=names.length; const pages=Math.max(1,Math.ceil(total/PAGE_SIZE)); page=Math.min(page,pages);
-  $('#result-count').textContent=t('search.results',{count:total});
+  const count=$('#result-count'); delete count.dataset.i18n; count.textContent=t('search.results',{count:total});
   $('#catalogue-names').innerHTML=total?names.slice((page-1)*PAGE_SIZE,page*PAGE_SIZE).map(catalogueCard).join(''):emptyState();
   renderPagination(total); updateFavoriteUI(); updateURL();
 }

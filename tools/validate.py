@@ -70,6 +70,7 @@ def main():
                 errors.append(f'Invalid catalogue entries: {tradition}')
                 continue
             seen=set()
+            seen_names=set()
             for entry in entries:
                 if not isinstance(entry,dict):
                     errors.append(f'Invalid membership in {tradition}')
@@ -91,6 +92,11 @@ def main():
                     or not all(isinstance(url,str) and urlsplit(url).scheme=='https' and urlsplit(url).netloc for url in urls)):
                     errors.append(f'Invalid catalogue entry: {tradition}/{name_id}')
                 seen.add(name_id)
+                if isinstance(entry.get('name'),str) and entry.get('gender') in ('girl','boy'):
+                    name_key=(entry['gender'],unicodedata.normalize('NFC',entry['name'].strip()).casefold())
+                    if name_key in seen_names:
+                        errors.append(f'Duplicate catalogue name: {tradition}/{entry["gender"]}/{entry["name"]}')
+                    seen_names.add(name_key)
                 if entry.get('legacyOwner') is True: legacy_owners.add(name_id)
     sourced_ids=set(sources.get('nameReferences',{}))
     source_coverage=100*len(name_ids&sourced_ids)/len(names) if names else 0

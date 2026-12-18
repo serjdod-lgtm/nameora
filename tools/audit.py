@@ -33,6 +33,9 @@ def generated_paths(root: Path) -> set[Path]:
     names_dir = root / 'names'
     if names_dir.exists():
         paths.update(path.relative_to(root) for path in names_dir.glob('*.html'))
+    for language in ('de', 'es', 'fr', 'it', 'uk'):
+        paths.update(path.relative_to(root) for path in (root / language).glob('*.html'))
+        paths.update(path.relative_to(root) for path in (root / language / 'names').glob('*.html'))
     return paths
 
 
@@ -68,7 +71,7 @@ def run_generator(script: Path, cwd: Path, env: dict[str, str]) -> bool:
 
 def check_reproducibility() -> bool:
     ignore = shutil.ignore_patterns(
-        '.git', '__pycache__', '*.pyc', '*.zip', '.pytest_cache',
+        '.git', '.wrangler', 'node_modules', '__pycache__', '*.pyc', '*.zip', '.pytest_cache',
     )
     with tempfile.TemporaryDirectory(prefix='nameora-repro-') as temp:
         copy_root = Path(temp) / 'project'

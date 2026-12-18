@@ -441,6 +441,38 @@ def main() -> int:
                 raise AssertionError('Name counts did not return after catalogue data loaded')
             failure_page.close()
             print('PASS: catalogue loading errors disable the wheel and can be retried.')
+            failure_page = context.new_page()
+            failure_page.route(membership_url, lambda route: route.fulfill(status=503, body='Unavailable'))
+            failure_page.goto(f'{base_url}/german-names.html?gender=girl', wait_until='domcontentloaded')
+            failure_page.locator('#data-load-error').wait_for(state='visible')
+            if failure_page.locator('#result-count').inner_text() != translations['en']['error']:
+                raise AssertionError('Failed catalogue load still displayed a loading count')
+            failure_page.unroute(membership_url)
+            failure_page.locator('#data-load-error button').click()
+            failure_page.locator('#catalogue-names .name-card').first.wait_for()
+            if failure_page.locator('#result-count').inner_text() != translations['en']['search.results'].replace(
+                '{count}', str(sum(entry['gender'] == 'girl' for entry in catalogues['german']))
+            ):
+                raise AssertionError('Catalogue result count did not recover after retry')
+            failure_page.close()
+            print('PASS: failed catalogue counts report the error and recover on retry.')
+            failure_page = context.new_page()
+            translation_url = '**/data/translations/en.json*'
+            failure_page.route(translation_url, lambda route: route.fulfill(status=503, body='Unavailable'))
+            failure_page.goto(f'{base_url}/german-names.html?gender=girl', wait_until='domcontentloaded')
+            failure_page.locator('#translation-load-error').wait_for(state='visible')
+            if ('Loading names' in failure_page.locator('#result-count').inner_text()
+                    or 'Loading names' in failure_page.locator('#catalogue-names').inner_text()):
+                raise AssertionError('Failed translation load still displayed a loading placeholder')
+            failure_page.unroute(translation_url)
+            failure_page.locator('#translation-load-error button').click()
+            failure_page.locator('#catalogue-names .name-card').first.wait_for()
+            if failure_page.locator('#result-count').inner_text() != translations['en']['search.results'].replace(
+                '{count}', str(sum(entry['gender'] == 'girl' for entry in catalogues['german']))
+            ):
+                raise AssertionError('Catalogue did not recover after translation retry')
+            failure_page.close()
+            print('PASS: failed translation loads clear placeholders and recover on retry.')
             invalid_page = context.new_page()
             invalid_data = json.loads(
                 (ROOT / 'data/names/catalogues.json').read_text(encoding='utf-8')
@@ -593,6 +625,46 @@ def main() -> int:
                     assert_font_sizes(page, ('body', '.page-hero p', '.about-content p'))
                     assert_no_horizontal_overflow(page, content_page)
             print('PASS: main content computes to 18px on desktop and mobile.')
+
+            page.set_viewport_size({'width': 390, 'height': 844})
+            for language in LANGUAGES:
+                locale = '' if language == 'en' else f'{language}/'
+                for tradition, memberships in catalogues.items():
+                    for gender in ('girl', 'boy'):
+                        expected = {entry['id']: entry for entry in memberships if entry['gender'] == gender}
+                        page.goto(f'{base_url}/{locale}{tradition}-names.html?gender={gender}',
+                                  wait_until='domcontentloaded')
+                        wait_for_ready(page)
+                        seen = []
+                        while True:
+                            cards = page.locator('#catalogue-names .name-card')
+                            for card in cards.all():
+                                name_id = card.locator('[data-favorite]').get_attribute('data-favorite')
+                                if name_id not in expected:
+                                    raise AssertionError(f'Unexpected card: {language}/{tradition}/{gender}/{name_id}')
+                                href = f'names/{tradition}--{name_id}.html'
+                                links = card.locator('a').evaluate_all('(nodes) => nodes.map(node => node.getAttribute("href"))')
+                                if not links or any(link != href for link in links):
+                                    raise AssertionError(f'Incorrect card links: {language}/{tradition}/{name_id}: {links}')
+                                if card.locator('h3').inner_text() != expected[name_id]['name']:
+                                    raise AssertionError(f'Incorrect card name: {language}/{tradition}/{name_id}')
+                                seen.append(name_id)
+                            assert_no_horizontal_overflow(page, f'{language}/{tradition}/{gender} catalogue')
+                            pagination = page.locator('#pagination')
+                            if pagination.is_hidden() or pagination.locator('button').last.is_disabled():
+                                break
+                            pagination.locator('button').last.click()
+                        if len(seen) != len(expected) or set(seen) != set(expected):
+                            raise AssertionError(f'Missing or duplicate cards: {language}/{tradition}/{gender}')
+                        name_id = seen[0]
+                        page.goto(f'{base_url}/{locale}names/{tradition}--{name_id}.html',
+                                  wait_until='domcontentloaded')
+                        wait_for_ready(page)
+                        if (not page.locator('#detail-available').is_visible()
+                                or page.locator('h1').inner_text() != expected[name_id]['name']):
+                            raise AssertionError(f'Incorrect detail: {language}/{tradition}/{name_id}')
+                        assert_no_horizontal_overflow(page, f'{language}/{tradition}/{name_id} detail')
+            print('PASS: all catalogue cards and links across six languages, traditions and genders; mobile details fit.')
 
             if browser_errors:
                 details = '\n'.join(browser_errors[:20])

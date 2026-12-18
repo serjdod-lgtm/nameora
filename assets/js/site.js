@@ -1,7 +1,7 @@
 /* Nameora application entry point. */
 import {initState,initializeHeader,loadTranslations,state,$,toast,t,write,prefix,updateFavoriteUI,applyTranslations,setTradition,setGender,migrateEntrySets} from './core.js?v=20261214-1';
 import {initWheel} from './wheel.js?v=20261215-1';
-import {initCatalogue} from './catalogue.js?v=20261214-1';
+import {initCatalogue} from './catalogue.js?v=20261218-1';
 import {initDetail} from './detail.js?v=20261214-1';
 import {initSeasonal} from './seasonal.js?v=20261214-1';
 import {prepareCatalogues,TRADITIONS} from './catalogue-data.js';
@@ -26,6 +26,9 @@ function showTranslationError(error) {
   const message=document.createElement('p'); message.textContent='The page is still available in its original language. Please try again.';
   const retry=document.createElement('button'); retry.type='button'; retry.className='button button-secondary'; retry.textContent='Try again';
   panel.append(heading,message,retry); $('#main')?.prepend(panel);
+  const count=$('#result-count');
+  if(count) { count.dataset.i18n='error'; count.textContent=heading.textContent; }
+  $('#catalogue-names')?.replaceChildren();
   retry.addEventListener('click',async()=>{
     retry.disabled=true;
     try {
@@ -104,6 +107,8 @@ async function loadNames() {
     const heading=document.createElement('h2'); heading.textContent=t('error');
     const retry=document.createElement('button'); retry.type='button'; retry.className='button button-secondary'; retry.textContent=t('retry');
     panel.append(heading,retry);
+    const count=$('#result-count');
+    if(count) { count.dataset.i18n='error'; count.textContent=t('error'); }
     const target=$('#home-names')||$('#catalogue-names');
     if(target) target.replaceChildren(panel); else $('#main')?.prepend(panel);
     retry.addEventListener('click',loadNames);

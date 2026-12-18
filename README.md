@@ -73,7 +73,7 @@ these do not establish the accuracy of the current catalogue entries.
 Expected result:
 
 ```text
-OK: 800 original names, 96 main pages across six locales, 800 noindex legacy pages, 4,878 tradition detail pages, and 4,956 sitemap URLs; links, metadata and hreflang valid.
+OK: 800 original names, 96 main pages across six locales, 800 noindex legacy pages, 4,878 tradition detail pages, and 4,950 sitemap URLs; links, metadata and hreflang valid.
 ```
 
 This structural check verifies every generated detail page and local link. The browser results in [`TESTING.md`](TESTING.md) are historical snapshots from before the expansion and do not claim that every name was individually browser-tested. Python is only a local-server and maintenance tool; the deployed website has no Python or Node.js runtime requirement.
