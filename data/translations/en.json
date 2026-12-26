@@ -286,5 +286,5 @@
   "privacy.shareTitle": "Sharing is your choice",
   "privacy.share": "Sharing opens your device’s share sheet when available, or copies a link to your clipboard. We do not track what you share. External services follow their own privacy policies.",
   "privacy.adsTitle": "No advertising, no accounts",
-  "privacy.ads": "Nameora does not currently use advertising, analytics, cookies or registration. The site can be hosted on GitHub Pages; your hosting provider may process standard access logs."
+  "privacy.ads": "Nameora does not currently use advertising, analytics, cookies or registration. Your hosting provider (Cloudflare) may process standard access logs."
 }

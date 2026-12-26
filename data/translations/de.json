@@ -286,5 +286,5 @@
   "privacy.shareTitle": "Teilen ist deine Entscheidung",
   "privacy.share": "Teilen öffnet die Freigabefunktion deines Geräts oder kopiert einen Link. Wir verfolgen nicht, was du teilst. Externe Dienste haben eigene Datenschutzrichtlinien.",
   "privacy.adsTitle": "Keine Werbung, keine Konten",
-  "privacy.ads": "Nameora nutzt derzeit keine Werbung, Analyse, Cookies oder Registrierung. Bei GitHub Pages kann der Hosting-Anbieter standardmäßige Zugriffsprotokolle verarbeiten."
+  "privacy.ads": "Nameora nutzt derzeit keine Werbung, Analyse, Cookies oder Registrierung. Cloudflare kann standardmäßige Zugriffsprotokolle verarbeiten."
 }

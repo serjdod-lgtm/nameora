@@ -2,8 +2,8 @@
   "meta.homeTitle": "Nameora — Encuentra un nombre. Descubre su significado.",
   "meta.homeDescription": "Explora seis tradiciones de nombres: francesa, inglesa, alemana, italiana, española y ucraniana.",
   "meta.detailTitle": "{name}: Significado, origen y pronunciación | Nameora",
-  "meta.catalogueDetailTitle": "{name}: significado y origen en la tradición {tradition} | Nameora",
-  "meta.catalogueDetailDescription": "Explora {name} en la tradición {tradition}.",
+  "meta.catalogueDetailTitle": "{name}: significado y origen ({tradition}) | Nameora",
+  "meta.catalogueDetailDescription": "Explora {name} ({tradition}).",
   "meta.detailDescription": "Descubre el significado de {name}: {meaning}. Explora origen, pronunciación y nombres relacionados.",
   "meta.detailDescriptionNoMeaning": "Descubre {name}, su origen, pronunciación y nombres relacionados.",
   "popularity.heading": "Explorar por popularidad",
@@ -286,5 +286,5 @@
   "privacy.shareTitle": "Compartir es tu elección",
   "privacy.share": "Compartir abre el panel del dispositivo si está disponible, o copia un enlace. No rastreamos lo que compartes. Los servicios externos tienen sus propias políticas.",
   "privacy.adsTitle": "Sin publicidad, sin cuentas",
-  "privacy.ads": "Nameora no usa publicidad, analítica, cookies ni registro actualmente. GitHub Pages puede procesar registros de acceso estándar."
+  "privacy.ads": "Nameora no usa publicidad, analítica, cookies ni registro actualmente. Cloudflare puede procesar registros de acceso estándar."
 }
