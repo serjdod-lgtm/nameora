@@ -46,8 +46,11 @@ def icon(name, cls=''):
 def sprite():
     return '<svg xmlns="http://www.w3.org/2000/svg" width="0" height="0" style="position:absolute;overflow:hidden" aria-hidden="true"><defs>' + ''.join(f'<symbol id="i-{k}" viewBox="0 0 {32 if k=='logo' else 24} {32 if k=='logo' else 24}">{v}</symbol>' for k,v in ICONS.items()) + '</defs></svg>'
 
+def home_href(prefix=''):
+    return prefix if prefix else './'
+
 def logo(prefix=''):
-    return f'<a href="{prefix}index.html" class="brand" aria-label="Nameora home"><svg class="brand-mark" viewBox="0 0 32 32" aria-hidden="true"><use href="#i-logo"></use></svg><span>nameora<span class="brand-dot">.</span></span></a>'
+    return f'<a href="{home_href(prefix)}" class="brand" aria-label="Nameora home"><svg class="brand-mark" viewBox="0 0 32 32" aria-hidden="true"><use href="#i-logo"></use></svg><span>nameora<span class="brand-dot">.</span></span></a>'
 
 NAV = [('index.html','nav.discover','Discover'),('girl-names.html','nav.girls','Girl names'),('boy-names.html','nav.boys','Boy names')]
 EXPLORE = [('name-meanings.html','nav.meanings','Name meanings'),('german-names.html','nav.german','German names'),('french-names.html','nav.french','French names'),('spanish-names.html','nav.spanish','Spanish names'),('italian-names.html','nav.italian','Italian names')]
@@ -55,7 +58,7 @@ POPULARITY_LINKS = [('unique-names.html','nav.unique','Unique names'),('popular-
 
 def header(page, prefix='', language_urls=None):
     language_urls = language_urls or {}
-    nav = ''.join(f'<a href="{prefix}{href}" data-i18n="{key}"' + (' class="active" aria-current="page"' if page == href else '') + f'>{text}</a>' for href,key,text in NAV)
+    nav = ''.join(f'<a href="{home_href(prefix) if href == "index.html" else prefix + href}" data-i18n="{key}"' + (' class="active" aria-current="page"' if page == href else '') + f'>{text}</a>' for href,key,text in NAV)
     explore_items=EXPLORE+(POPULARITY_LINKS if SHOW_POPULARITY_FEATURES else [])
     menu = ''.join(f'<a href="{prefix}{href}" data-i18n="{key}"' + (' aria-current="page"' if page == href else '') + f'>{text}</a>' for href,key,text in explore_items)
     if page=='index.html':
@@ -138,7 +141,7 @@ def filters(favorites=False):
     return f'''<form class="search-form" id="search-form" role="search"><div class="field search-main"><label for="name-search" data-i18n="search.label">Search names</label><div class="search-field">{icon('search')}<input id="name-search" type="search" placeholder="Search a name…" data-i18n-placeholder="search.placeholder" autocomplete="off"></div></div><div class="field"><label for="gender-filter" data-i18n="search.gender">Gender</label><select id="gender-filter"><option value="all" hidden data-i18n="search.allGenders">All genders</option><option value="girl" data-i18n="gender.girl">Girl</option><option value="boy" data-i18n="gender.boy">Boy</option><option value="unisex" hidden data-i18n="gender.unisex">Unisex</option></select></div><div class="field"><label for="origin-filter" data-i18n="search.origin">Origin</label><select id="origin-filter"><option value="all" data-i18n="search.allOrigins">All origins</option></select></div><div class="field"><label for="meaning-filter" data-i18n="search.meaning">Meaning</label><select id="meaning-filter"><option value="all" data-i18n="search.allMeanings">All meanings</option></select></div><div class="field sort-field"><label for="sort-filter" data-i18n="search.sort">Sort by</label><select id="sort-filter"><option value="az" data-i18n="search.az">A–Z</option><option value="za" data-i18n="search.za">Z–A</option><option value="origin" data-i18n="search.byOrigin">Origin</option></select></div></form>'''
 
 def page_hero(key,title,desc):
-    return f'<section class="page-hero"><div class="container"><div class="breadcrumb"><a href="index.html" data-i18n="nav.discover">Discover</a>{icon("chevron-right")}<span data-i18n="page.{key}.title">{title}</span></div><h1 data-i18n="page.{key}.title">{title}</h1><p data-i18n="page.{key}.description">{desc}</p></div></section>'
+    return f'<section class="page-hero"><div class="container"><div class="breadcrumb"><a href="./" data-i18n="nav.discover">Discover</a>{icon("chevron-right")}<span data-i18n="page.{key}.title">{title}</span></div><h1 data-i18n="page.{key}.title">{title}</h1><p data-i18n="page.{key}.description">{desc}</p></div></section>'
 
 def catalogue(kind):
     title,desc=PAGE_COPY[kind]
@@ -265,9 +268,33 @@ def detail(n, all_names):
     pronunciation_note=n.get('pronunciationLanguage','en')=='en' and bool(pron)
     return f'''<main id="main" data-name-id="{n['id']}"><section class="page-hero detail-hero"><div class="container"><div class="breadcrumb"><a href="../index.html" data-i18n="nav.discover">Discover</a>{icon('chevron-right')}<a href="../name-meanings.html" data-i18n="nav.meanings">Name meanings</a>{icon('chevron-right')}<span>{name}</span></div><div class="detail-heading"><div><p class="eyebrow" data-i18n="detail.eyebrow">A name with a story</p><h1>{name}</h1><p class="detail-meaning" id="detail-meaning" {'hidden' if not meaning else ''}>{f"“{meaning}”" if meaning else ''}</p><p class="detail-pronunciation" id="detail-pronunciation-heading" {'hidden' if not pron else ''}><span data-i18n="detail.pronunciation">Pronunciation</span>: <span id="detail-pronunciation-value">{pron}</span></p><p class="detail-note" id="detail-meaning-note" {'hidden' if not note else ''}>{note}</p></div><div class="detail-actions"><button type="button" class="button button-primary" data-favorite="{n['id']}">{icon('heart')}<span data-i18n="favorites.add">Add to favorites</span></button><button type="button" class="button button-secondary" data-share="{n['id']}">{icon('share')}<span data-i18n="share.name">Share name</span></button><button type="button" class="button button-secondary" data-pin="{n['id']}">{icon('share')}<span data-i18n="share.pin">Pin on Pinterest</span></button></div></div></div></section><section class="container detail-content"><article class="detail-panel"><section id="detail-description-section" {'hidden' if not desc else ''}><h2 data-i18n="detail.story">The story behind {name}</h2><p id="detail-description">{desc}</p></section><section id="detail-etymology-section" {'hidden' if not etym else ''}><h2 data-i18n="detail.etymology">Etymology & history</h2><p id="detail-etymology">{etym}</p></section></article><aside class="detail-panel"><h2 data-i18n="detail.atGlance">At a glance</h2><dl class="facts"><div><dt data-i18n="detail.gender">Gender</dt><dd id="detail-gender">{gender_label}</dd></div><div id="detail-origin-fact" {'hidden' if not origin else ''}><dt data-i18n="detail.origin">Language / origin</dt><dd id="detail-origin">{escape(origin)}</dd></div><div id="detail-pronunciation-fact" {'hidden' if not pron else ''}><dt data-i18n="detail.pronunciation">Pronunciation</dt><dd id="detail-pronunciation-fact-value">{pron}</dd></div><div id="detail-popularity-fact" {'hidden' if not pop else ''}><dt data-i18n="detail.popularity">Popularity</dt><dd id="detail-popularity">{pop}</dd></div></dl><p class="detail-note" id="detail-pronunciation-note" {'hidden' if not pronunciation_note else ''} data-i18n="detail.pronNote">Pronunciation is an approximate English respelling; local accents and traditions may differ.</p></aside></section><section class="section related-section"><div class="container"><div class="section-head"><div><p class="eyebrow" data-i18n="detail.more">Keep discovering</p><h2 class="section-title" data-i18n="detail.related">More names to love.</h2></div><a class="text-link" href="../name-meanings.html"><span data-i18n="browse.all">Browse all names</span>{icon('arrow-right')}</a></div><div class="names-grid" id="related-names">{related_html}</div></div></section><aside class="ad-slot" data-ad-slot="detail-bottom" data-ad-type="amazon" aria-hidden="true"></aside></main>'''
 
-def safe_detail(n):
+def static_detail_card(entry, translations, lang):
+    meaning = escape(entry['meaning'][lang])
+    meaning_html = f'<p class="meaning">{meaning}</p>' if meaning else ''
+    gender = escape(translations[f'gender.{entry["gender"]}'])
+    origin = escape(translations[f'origin.{entry["tradition"]}'])
+    label = escape(translations['favorites.add'])
+    view = escape(translations['detail.view'])
+    name = escape(entry['name'])
+    href = f'{entry["tradition"]}--{entry["id"]}.html'
+    return f'<article class="name-card"><div class="name-card-top"><span class="origin-label"><span class="origin-dot {entry["gender"]}"></span>{origin}</span><button type="button" class="favorite-button" data-favorite="{entry["id"]}" aria-label="{label}: {name}">{icon("heart")}</button></div><h3><a href="{href}">{name}</a></h3>{meaning_html}<div class="name-card-bottom"><span class="gender-pill">{gender}</span><a class="text-link" href="{href}">{view}{icon("arrow-right")}</a></div></article>'
+
+def safe_detail(n, translations, lang, related_entries):
+    from urllib.parse import urlsplit
     name=escape(n['name'])
-    return f'''<main id="main" data-name-id="{n['id']}" data-original-name="{escape(n['name'],quote=True)}"><section class="page-hero detail-hero"><div class="container"><div class="breadcrumb"><a href="../index.html" data-i18n="nav.discover">Discover</a>{icon('chevron-right')}<a href="../name-meanings.html" data-i18n="nav.meanings">Name meanings</a>{icon('chevron-right')}<span>{name}</span></div><div class="detail-heading"><div><h1>{name}</h1><p id="detail-unavailable" data-i18n="detail.unavailable">This name is not available in the selected provisional catalogue.</p></div></div></div></section><div id="detail-available" hidden><section class="container detail-content"><article class="detail-panel"><p id="detail-english-facts" data-i18n="detail.englishFacts" hidden>Meaning and etymology are currently available in English.</p><section class="detail-meaning-section"><h2 data-i18n="detail.meaning">Meaning</h2><p class="detail-meaning" id="detail-meaning" hidden></p></section><section id="detail-description-section" hidden><p id="detail-description"></p></section><section id="detail-etymology-section" hidden><h2 data-i18n="detail.etymology">Etymology & history</h2><p id="detail-etymology"></p></section><section><h2 data-i18n="detail.sources">Sources</h2><ul id="detail-sources"></ul></section><p id="detail-meaning-note" hidden></p></article><aside class="detail-panel"><h2 data-i18n="detail.atGlance">At a glance</h2><dl class="facts"><div><dt data-i18n="detail.gender">Gender</dt><dd id="detail-gender"></dd></div><div id="detail-origin-fact"><dt data-i18n="wheel.tradition">Naming tradition</dt><dd id="detail-origin"></dd></div><div id="detail-pronunciation-fact" hidden><dd id="detail-pronunciation-fact-value"></dd></div><div id="detail-popularity-fact" hidden><dd id="detail-popularity"></dd></div></dl><p id="detail-pronunciation-heading" hidden><span id="detail-pronunciation-value"></span></p><p id="detail-pronunciation-note" hidden></p><div class="detail-actions"><button type="button" class="button button-primary" data-favorite="{n['id']}">{icon('heart')}<span data-i18n="favorites.add">Add to favorites</span></button><button type="button" class="button button-secondary" data-share="{n['id']}">{icon('share')}<span data-i18n="share.name">Share name</span></button><button type="button" class="button button-secondary" data-pin="{n['id']}">{icon('share')}<span data-i18n="share.pin">Pin on Pinterest</span></button></div></aside></section><section class="section related-section" id="detail-related-section" hidden><div class="container"><h2 class="section-title" data-i18n="detail.related">More names to love.</h2><div class="names-grid" id="related-names"></div></div></section></div></main>'''
+    tradition=n['tradition']
+    meaning=escape(n['meaning'][lang])
+    desc=escape(n['description'][lang])
+    etym=escape(n['etymology'][lang])
+    gender_label=escape(translations[f'gender.{n["gender"]}'])
+    origin_label=escape(translations[f'origin.{tradition}'])
+    sources_html=''.join(
+        f'<li><a class="text-link" href="{escape(url,quote=True)}" target="_blank" rel="noopener noreferrer">{escape(urlsplit(url).netloc)} {idx} {icon("arrow-up-right")}</a></li>'
+        for idx,url in enumerate(n['sources'],1)
+    )
+    related_html=''.join(static_detail_card(item,translations,lang) for item in related_entries)
+    related_hidden='' if related_entries else ' hidden'
+    return f'''<main id="main" data-name-id="{n['id']}" data-original-name="{escape(n['name'],quote=True)}"><section class="page-hero detail-hero"><div class="container"><div class="breadcrumb"><a href="../" data-i18n="nav.discover">Discover</a>{icon('chevron-right')}<a href="../name-meanings.html" data-i18n="nav.meanings">Name meanings</a>{icon('chevron-right')}<span>{name}</span></div><div class="detail-heading"><div><h1>{name}</h1><p id="detail-unavailable" data-i18n="detail.unavailable" hidden>This name is not available in the selected provisional catalogue.</p></div></div></div></section><div id="detail-available"><section class="container detail-content"><article class="detail-panel"><p id="detail-english-facts" data-i18n="detail.englishFacts" hidden>Meaning and etymology are currently available in English.</p><section class="detail-meaning-section"><h2 data-i18n="detail.meaning">Meaning</h2><p class="detail-meaning" id="detail-meaning">{meaning}</p></section><section id="detail-description-section"><p id="detail-description">{desc}</p></section><section id="detail-etymology-section"><h2 data-i18n="detail.etymology">Etymology & history</h2><p id="detail-etymology">{etym}</p></section><section><h2 data-i18n="detail.sources">Sources</h2><ul id="detail-sources">{sources_html}</ul></section><p id="detail-meaning-note" hidden></p></article><aside class="detail-panel"><h2 data-i18n="detail.atGlance">At a glance</h2><dl class="facts"><div><dt data-i18n="detail.gender">Gender</dt><dd id="detail-gender">{gender_label}</dd></div><div id="detail-origin-fact"><dt data-i18n="wheel.tradition">Naming tradition</dt><dd id="detail-origin">{origin_label}</dd></div><div id="detail-pronunciation-fact" hidden><dd id="detail-pronunciation-fact-value"></dd></div><div id="detail-popularity-fact" hidden><dd id="detail-popularity"></dd></div></dl><p id="detail-pronunciation-heading" hidden><span id="detail-pronunciation-value"></span></p><p id="detail-pronunciation-note" hidden></p><div class="detail-actions"><button type="button" class="button button-primary" data-favorite="{n['id']}">{icon('heart')}<span data-i18n="favorites.add">Add to favorites</span></button><button type="button" class="button button-secondary" data-share="{n['id']}">{icon('share')}<span data-i18n="share.name">Share name</span></button><button type="button" class="button button-secondary" data-pin="{n['id']}">{icon('share')}<span data-i18n="share.pin">Pin on Pinterest</span></button></div></aside></section><section class="section related-section" id="detail-related-section"{related_hidden}><div class="container"><h2 class="section-title" data-i18n="detail.related">More names to love.</h2><div class="names-grid" id="related-names">{related_html}</div></div></section></div></main>'''
 
 def locale_path(lang, path):
     return path if lang == 'en' else f'{lang}/{path}'
@@ -281,14 +308,20 @@ def relative_locale_path(current_path, target_path):
     return Path(os.path.relpath(target_path, Path(current_path).parent)).as_posix()
 
 def localized_meta(path, page, lang, translations, name=None):
-    if lang == 'en':
-        return page[0], page[1]
     if name:
         tradition = translations[f'origin.{name["tradition"]}']
-        return (
-            translations['meta.catalogueDetailTitle'].format(name=name['name'],tradition=tradition),
-            translations['meta.catalogueDetailDescription'].format(name=name['name'],tradition=tradition),
-        )
+        title = translations['meta.catalogueDetailTitle'].format(name=name['name'],tradition=tradition)
+        base_desc = translations['meta.catalogueDetailDescription'].format(name=name['name'],tradition=tradition).rstrip('.')
+        meaning = (name.get('meaning') or {}).get(lang,'').strip()
+        etym = (name.get('etymology') or {}).get(lang,'').strip()
+        parts = [base_desc]
+        if meaning:
+            parts.append(f"{translations['detail.meaning']}: {meaning}.")
+        if etym:
+            parts.append(etym)
+        return title, ' '.join(parts)
+    if lang == 'en':
+        return page[0], page[1]
     _,_,kind,key = page
     page_key = key if kind == 'catalogue' else kind
     if kind == 'home':
@@ -355,12 +388,13 @@ def main():
             entry=dict(entry,tradition=tradition)
             display=entry['name']
             path=f"names/{tradition}--{entry['id']}.html"
-            body=safe_detail(entry)
-            body=body.replace('<p id="detail-unavailable"','<p hidden id="detail-unavailable"',1)
+            related_entries=[
+                dict(other,tradition=tradition)
+                for other in entries
+                if other['id']!=entry['id'] and other['gender']==entry['gender']
+            ][:4]
             for lang in LANGUAGES:
-                gender_label=translations[lang][f'gender.{entry["gender"]}']
-                facts=f"<noscript><p>{escape(translations[lang][f'origin.{tradition}'])} · {escape(gender_label)}</p><p>{escape(entry['meaning'][lang])}</p><p>{escape(entry['etymology'][lang])}</p><ul>"+''.join(f'<li><a href="{escape(url,quote=True)}">{escape(url)}</a></li>' for url in entry['sources'])+"</ul></noscript>"
-                localized_body=body.replace('</main>',facts+'</main>',1)
+                localized_body=safe_detail(entry,translations[lang],lang,related_entries)
                 page_title=f"{display}: {tradition.title()} Name Meaning & Origin | Nameora"
                 page_desc=f"Discover {display} in the {tradition} naming tradition: {entry['etymology']['en']}"
                 translated_title,translated_desc=localized_meta(path,(page_title,page_desc,'detail',None),lang,translations[lang],entry)
